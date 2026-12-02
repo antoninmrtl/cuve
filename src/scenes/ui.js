@@ -104,7 +104,7 @@ export class Overlay {
     const { title, lines, button, table, tabs } = this.content;
     this.dim.setSize(L.w, L.h);
     this.cw = Math.min(300 * u, L.w - 48 * u);
-    const tabsH = tabs ? 52 : 0;
+    const tabsH = tabs ? 58 : 0;
     const fit = Math.max(0, Math.floor((L.h / u - 270 - tabsH - 34 - 28) / 28));
     const shown = table.slice(0, Math.min(5, fit));
     const tableH = shown.length ? 34 + shown.length * 28 : 0;
@@ -124,14 +124,14 @@ export class Overlay {
   layoutTabs(tabs, y, u) {
     const names = tabs ? tabs.names : [];
     while (this.tabTexts.length < names.length) { const t = text(this.scene, '500').setOrigin(0.5); this.box.add(t); this.tabTexts.push(t); }
-    const inner = this.cw - 32 * u, w = inner / Math.max(1, names.length), h = 40 * u;
+    const inner = this.cw - 32 * u, w = inner / Math.max(1, names.length), h = 46 * u;
     this.tabSel = tabs ? tabs.selected : -1;
     this.tabRects = names.map((_, i) => ({ x: -inner / 2 + i * w, y: y - h / 2, w, h }));
     this.tabTexts.forEach((t, i) => {
       t.setVisible(i < names.length);
       if (i >= names.length) return;
       const r = this.tabRects[i];
-      t.setFontSize(Math.round(16 * u)).setText(names[i]).setPosition(r.x + w / 2, y)
+      t.setFontSize(Math.round(Math.min(16, (w / u) * 0.17) * u)).setText(names[i]).setPosition(r.x + w / 2, y)
         .setColor(i === this.tabSel ? '#ffffff' : INK.nightCss);
     });
   }
@@ -170,13 +170,20 @@ export class Overlay {
     g.fillStyle(INK.night, 1).fillRect(-cw / 2 + 3 * u, -ch / 2 + 3 * u, cw, ch); // encre décalée sous l'étiquette
     g.fillStyle(0xffffff, 1).fillRect(-cw / 2, -ch / 2, cw, ch);
     g.lineStyle(2 * u, INK.night, 1).strokeRect(-cw / 2 + 7 * u, -ch / 2 + 7 * u, cw - 14 * u, ch - 14 * u); // filet d'étiquette
-    this.tabRects.forEach((r, i) => { // onglets : le mode choisi est imprimé en encre nuit
-      if (i === this.tabSel) g.fillStyle(INK.night, 1).fillRect(r.x + 2 * u, r.y, r.w - 4 * u, r.h);
-      else g.lineStyle(1.5 * u, INK.night, 0.5).strokeRect(r.x + 2 * u, r.y, r.w - 4 * u, r.h);
-    });
-    if (this.meRow) g.fillStyle(INK.yellow, 1).fillRect(-cw / 2 + 16 * u, this.meRow.y, cw - 32 * u, this.meRow.h); // ta partie, surlignée
-    g.fillStyle(this.hover ? 0xff70c3 : INK.pink, 1).fillRect(b.x, b.y, b.w, b.h);
-    g.lineStyle(2.5 * u, INK.night, 1).strokeRect(b.x + 3 * u, b.y + 2 * u, b.w, b.h); // contour mal calé, façon riso
+    if (this.tabRects.length) { // choix du mode : une piste arrondie, le mode choisi dans une pastille encre nuit
+      const a = this.tabRects[0], z = this.tabRects[this.tabRects.length - 1];
+      const tx = a.x, ty = a.y, tw = z.x + z.w - a.x, th = a.h;
+      g.fillStyle(0xbfddea, 1).fillRoundedRect(tx, ty, tw, th, th / 2);
+      g.lineStyle(2 * u, INK.night, 1).strokeRoundedRect(tx + 2 * u, ty + 1.5 * u, tw, th, th / 2); // contour mal calé
+      const s = this.tabRects[this.tabSel];
+      if (s) {
+        const p = 4 * u;
+        g.fillStyle(INK.night, 1).fillRoundedRect(s.x + p, s.y + p, s.w - 2 * p, s.h - 2 * p, (s.h - 2 * p) / 2);
+      }
+    }
+    if (this.meRow) g.fillStyle(INK.yellow, 1).fillRoundedRect(-cw / 2 + 16 * u, this.meRow.y, cw - 32 * u, this.meRow.h, this.meRow.h / 2); // ta partie, surlignée
+    g.fillStyle(this.hover ? 0xff70c3 : INK.pink, 1).fillRoundedRect(b.x, b.y, b.w, b.h, b.h / 2);
+    g.lineStyle(2.5 * u, INK.night, 1).strokeRoundedRect(b.x + 3 * u, b.y + 2 * u, b.w, b.h, b.h / 2); // contour mal calé, façon riso
   }
 
   setHover(h) { if (h !== this.hover) { this.hover = h; this.draw(); } }

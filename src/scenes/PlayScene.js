@@ -94,7 +94,7 @@ export class PlayScene extends Phaser.Scene {
     this.mode = 'over';
     const s = this.g.score;
     const { list, rank, id } = addScore(this.gm.id, s, this.g.bestChain);
-    this.best = list[0].s;
+    this.best = list[0]?.s || 0;
     this.canRestartAt = this.time.now + 600;
     const place = rank === 1 ? 'Nouveau record !' : rank ? `${rank}e meilleur score` : 'Hors du top 10';
     this.overlay.show(String(s), `${place}
