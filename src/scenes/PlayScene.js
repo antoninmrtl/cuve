@@ -4,10 +4,10 @@ import { createGame, makeRng, step, tap, ripeness, bubbleValue, timeToTouch, bub
 import { computeLayout, toScreen, toWorld } from './layout.js';
 import { playHarvest, playAccident, playMiss, playClear, playExpire } from './effects.js';
 import { makeTextures, makeJarTexture, bubbleColor, FONT, FONT_TEXT, INK } from './art.js';
-import { Hud, Overlay } from './ui.js';
+import { Hud, Overlay, SidePanels } from './ui.js';
 import { unlockAudio } from '../platform/audio.js';
 import { loadBest, loadScores, addScore, loadMode, saveMode, loadDaily, addDaily, streak, loadPseudo, savePseudo } from '../platform/storage.js';
-import { t, modeName, modeDesc, shortDate, getLang, setLang } from '../platform/i18n.js';
+import { t, modeName, modeDesc, shortDate, getLang, setLang, tutoPage } from '../platform/i18n.js';
 import { MODES, modeById, modeConfig, todayKey, seedOf } from '../core/modes.js';
 
 const DANGER = 0.7;  // s avant éclatement : la bulle tremble et un anneau pointillé tourne
@@ -31,9 +31,10 @@ export class PlayScene extends Phaser.Scene {
     this.fizz = Array.from({ length: FIZZ }, () => this.add.image(0, 0, 'dot').setDepth(1));
     this.fizz.forEach((f) => this.resetFizz(f, true));
     this.hud = new Hud(this);
-    this.hint = this.add.text(0, 0, t('hint'), { fontFamily: FONT_TEXT, fontStyle: '500', color: INK.nightCss, align: 'center' })
-      .setOrigin(0.5).setDepth(2).setAlpha(0);
+    this.hint = this.add.text(0, 0, t('hint'), { fontFamily: FONT_TEXT, fontStyle: '500', color: INK.nightCss, align: 'center', stroke: '#ffffff', strokeThickness: 6 })
+      .setOrigin(0.5).setDepth(7).setAlpha(0);
     this.overlay = new Overlay(this);
+    this.side = new SidePanels(this);
 
     this.input.on('pointerdown', (p) => this.onPointer(p));
     this.input.keyboard?.on('keydown-SPACE', () => this.onKey());
@@ -59,6 +60,7 @@ export class PlayScene extends Phaser.Scene {
     this.jar.setTexture('jar').setPosition(L.jarX - pad, L.jarY - pad);
     this.hud.layout(L);
     this.overlay.layout(L);
+    this.refreshSide();
   }
 
   resetFizz(f, anywhere = false) {
@@ -69,6 +71,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** Écran d'accueil du mode choisi : onglets de modes, règle du mode, ses meilleurs scores. */
   showTitle() {
+    this.refreshSide();
     this.mode = 'title';
     if (this.gm.daily) {
       const today = todayKey(), days = loadDaily(), n = streak(days, today);
@@ -110,7 +113,41 @@ export class PlayScene extends Phaser.Scene {
 
   shiftMode(d) { if (this.mode === 'title' || this.mode === 'over') this.selectMode(MODES.indexOf(this.gm) + d); }
 
+  /** Panneaux latéraux (16:9) : règles à gauche, meilleurs scores du mode à droite. */
+  refreshSide() {
+    if (!this.side || !this.L) return;
+    let lines;
+    if (this.gm.daily) {
+      const days = loadDaily(), today = todayKey();
+      lines = this.dailyTable(days, today).map((e) => `${e.rank}   ${e.s}`).join('\n');
+    } else {
+      lines = this.table(loadScores(this.gm.id)).map((e) => `${e.rank}.  ${e.s}${e.n ? '   ' + e.n : ''}`).join('\n');
+    }
+    this.side.update(this.L, t('sideRules'), t('best'), `${modeName(this.gm)}
+
+${lines || '—'}`);
+  }
+
+  /** Tutoriel en 3 cartes : avant la toute première partie, ou via le bouton « Règles ». */
+  showTuto(i) {
+    this.mode = 'tuto';
+    this.tutoPageIndex = i;
+    const [title, text] = tutoPage(i);
+    this.overlay.show(title, text, i < 2 ? t('next') : t('play'), [], null, '', false, true);
+  }
+
+  nextTuto() {
+    if (this.tutoPageIndex < 2) return this.showTuto(this.tutoPageIndex + 1);
+    try { localStorage.setItem('cuve.tuto', '1'); } catch { /* ignoré */ }
+    this.tutoSeen = true;
+    this.start();
+  }
+
   start() {
+    if (!this.tutoSeen) {
+      try { this.tutoSeen = localStorage.getItem('cuve.tuto') === '1'; } catch { /* navigation privée */ }
+      if (!this.tutoSeen) return this.showTuto(0);
+    }
     const rng = this.gm.daily ? makeRng(seedOf(todayKey())) : Math.random; // défi : même cuve pour tous ce jour-là
     this.g = createGame(rng, modeConfig(this.gm));
     this.shownScore = 0;
@@ -125,6 +162,7 @@ export class PlayScene extends Phaser.Scene {
 
   finish() {
     this.mode = 'over';
+    this.time.delayedCall(0, () => this.refreshSide());
     const s = this.g.score;
     if (this.gm.daily) {
       const today = todayKey();
@@ -145,13 +183,16 @@ export class PlayScene extends Phaser.Scene {
   onKey() {
     if (document.activeElement?.id === 'pseudo') return; // on est en train d'écrire son pseudo
     unlockAudio();
+    if (this.mode === 'tuto') return this.nextTuto();
     if (this.mode === 'title' || (this.mode === 'over' && this.time.now >= this.canRestartAt)) this.start();
   }
 
   onPointer(p) {
     unlockAudio();
+    if (this.mode === 'tuto') return this.onKey();
     if (this.mode === 'title' || this.mode === 'over') {
       if (this.overlay.langAt(p.x, p.y)) return this.toggleLang();
+      if (this.overlay.rulesAt(p.x, p.y)) return this.showTuto(0);
       const tab = this.overlay.tabAt(p.x, p.y);
       if (tab >= 0) return this.selectMode(tab);
       return this.onKey();
@@ -191,9 +232,9 @@ export class PlayScene extends Phaser.Scene {
     this.updateHover();
     this.drawFizz(dt);
     this.drawBubbles();
-    const showHint = this.mode === 'play' && this.g.score === 0 && this.g.t < 8;
-    this.hint.setAlpha(Phaser.Math.Linear(this.hint.alpha, showHint ? 0.8 : 0, 0.1))
-      .setFontSize(Math.round(15 * this.L.u)).setWordWrapWidth(this.L.jarW - 40 * this.L.u).setPosition(this.L.w / 2, this.L.jarY + this.L.jarH * 0.85);
+    const showHint = this.mode === 'play' && this.g.score === 0 && this.g.t < 12;
+    this.hint.setAlpha(Phaser.Math.Linear(this.hint.alpha, showHint ? 1 : 0, 0.1))
+      .setFontSize(Math.round(18 * this.L.u)).setWordWrapWidth(this.L.jarW - 40 * this.L.u).setPosition(this.L.w / 2, this.L.jarY + this.L.jarH * 0.85);
     this.shownScore += (this.g.score - this.shownScore) * 0.25;
     if (Math.abs(this.g.score - this.shownScore) < 1) this.shownScore = this.g.score;
     const r = this.hudRight();
@@ -206,7 +247,7 @@ export class PlayScene extends Phaser.Scene {
     let id = 0, onBtn = false;
     if (p && !p.wasTouch) {
       if (this.mode === 'play') { const w = toWorld(this.L, p.x, p.y); id = bubbleAt(this.g, w.x, w.y)?.id || 0; }
-      else onBtn = this.overlay.overButton(p.x, p.y) || this.overlay.tabAt(p.x, p.y) >= 0 || this.overlay.langAt(p.x, p.y);
+      else onBtn = this.overlay.overButton(p.x, p.y) || this.overlay.tabAt(p.x, p.y) >= 0 || this.overlay.langAt(p.x, p.y) || this.overlay.rulesAt(p.x, p.y);
     }
     this.hoverId = id;
     this.overlay.setHover(onBtn);

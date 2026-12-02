@@ -13,7 +13,7 @@ export const CONFIG = {
   VALUE_K: 30,           // valeur = 1 + VALUE_K * (taille 0..1)^2
   CHAIN_MULT: 1.6,       // score de chaîne = somme * CHAIN_MULT^(n-1)
   REACH_K: 0.8,          // une bulle qui éclate touche ses voisines à moins de REACH_K * son rayon
-  TAP_PAD: 10,
+  TAP_PAD: 16,           // marge de tolérance du doigt (élargie après les tests)
   HARD_CHANCE: 0.08,     // savon dur : chance qu'une naissance soit un pain de savon…
   HARD_MAX: 2,           // …avec au plus 2 dans la cuve
   HARD_R: 15,            // taille fixe du savon (il ne gonfle pas)

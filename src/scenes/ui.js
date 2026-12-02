@@ -75,15 +75,16 @@ export class Overlay {
     this.btn = text(scene).setOrigin(0.5);
     this.head = text(scene, '500').setOrigin(0.5).setAlpha(0.75);
     this.langText = text(scene, '500').setOrigin(0.5);
-    this.box.add([this.lines, this.btn, this.head, this.langText]);
+    this.rulesText = text(scene, '500').setOrigin(0.5);
+    this.box.add([this.lines, this.btn, this.head, this.langText, this.rulesText]);
     this.rows = []; // lignes du tableau des scores : { rank, score, chain }
     this.tabTexts = []; this.tabRects = [];
     this.hover = false;
   }
 
   /** `table` = [{ rank, s, c, me }] : les meilleurs scores, `me` surligne la partie qui vient de finir. */
-  show(title, lines, button, table = [], tabs = null, heading = t('best'), pseudo = false) {
-    this.content = { title, lines, button, table, tabs, heading, pseudo };
+  show(title, lines, button, table = [], tabs = null, heading = t('best'), pseudo = false, tall = false) {
+    this.content = { title, lines, button, table, tabs, heading, pseudo, tall };
     this.setVisible(true);
     this.layout(this.L);
     this.scene.tweens.add({ targets: this.box, angle: { from: -7, to: -2 }, scale: { from: 0.85, to: 1 }, duration: 320, ease: 'Back.easeOut' });
@@ -118,7 +119,8 @@ export class Overlay {
     if (!L || !this.content) return;
     const u = L.u;
     const { title, lines, button, table, tabs, heading } = this.content;
-    const langH = tabs?.lang ? 50 : 0; // bouton de langue sous « Jouer »
+    const langH = tabs?.lang ? 50 : 0; // rangée « Règles » + langue sous « Jouer »
+    const tallH = this.content.tall ? 70 : 0; // tuto : plus de place pour le texte
     const pseudoH = this.content.pseudo ? 56 : 0; // champ pseudo au-dessus de « Jouer » (écran d'accueil)
     this.dim.setSize(L.w, L.h);
     this.cw = Math.min(300 * u, L.w - 48 * u);
@@ -126,22 +128,26 @@ export class Overlay {
     const fit = Math.max(0, Math.floor((L.h / u - 270 - tabsH - langH - pseudoH - 34 - 28) / 28));
     const shown = table.slice(0, Math.min(5, fit));
     const tableH = shown.length ? 34 + shown.length * 28 : 0;
-    this.ch = (270 + tabsH + tableH + langH + pseudoH) * u;
+    this.ch = (270 + tabsH + tableH + langH + pseudoH + tallH) * u;
     const cy = Math.min(Math.max(L.jarY + L.jarH / 2, this.ch / 2 + 14 * u), L.h - this.ch / 2 - 14 * u); // la carte reste dans l'écran
     this.box.setPosition(L.w / 2, cy).setAngle(-2);
     const top = -this.ch / 2;
     this.title.set(title, (title.length > 5 ? 56 : 68) * u, 0, top + 66 * u, u);
+    const tw = this.title.front.width, maxW = this.cw - 44 * u; // un titre long rapetisse pour tenir dans la carte
+    if (tw > maxW) this.title.set(title, (title.length > 5 ? 56 : 68) * u * maxW / tw, 0, top + 66 * u, u);
     this.layoutTabs(tabs, top + 128 * u, u);
-    this.lines.setFontSize(Math.round(17 * u)).setText(lines).setWordWrapWidth(this.cw - 40 * u).setPosition(0, top + (142 + tabsH) * u);
+    this.lines.setFontSize(Math.round((this.content.tall ? 15 : 17) * u)).setText(lines).setWordWrapWidth(this.cw - (this.content.tall ? 28 : 40) * u).setPosition(0, top + (142 + tabsH) * u);
     this.layoutTable(shown, top + (188 + tabsH) * u, u, heading);
     const bw = Math.min(200 * u, this.cw - 60 * u), bh = 54 * u;
     this.btnRect = { x: -bw / 2, y: this.ch / 2 - bh - (26 + langH) * u, w: bw, h: bh };
-    const lw = 130 * u, lh = 40 * u;
-    this.langRect = langH ? { x: -lw / 2, y: this.ch / 2 - lh - 22 * u, w: lw, h: lh } : null;
+    const lw = Math.min(124 * u, (this.cw - 60 * u) / 2), lh = 40 * u, ly = this.ch / 2 - lh - 22 * u;
+    this.langRect = langH ? { x: 5 * u, y: ly, w: lw, h: lh } : null;
+    this.rulesRect = langH ? { x: -lw - 5 * u, y: ly, w: lw, h: lh } : null;
     const pw = Math.min(220 * u, this.cw - 60 * u), ph = 44 * u;
     this.pseudoRect = pseudoH ? { x: -pw / 2, y: this.btnRect.y - ph - 12 * u, w: pw, h: ph } : null;
     this.placeInput();
-    this.langText.setVisible(!!langH).setFontSize(Math.round(15 * u)).setText(tabs?.lang || '').setPosition(0, this.langRect ? this.langRect.y + lh / 2 : 0);
+    this.langText.setVisible(!!langH).setFontSize(Math.round(15 * u)).setText(tabs?.lang || '').setPosition(5 * u + lw / 2, ly + lh / 2);
+    this.rulesText.setVisible(!!langH).setFontSize(Math.round(15 * u)).setText(t('rules')).setPosition(-5 * u - lw / 2, ly + lh / 2);
     this.btn.setFontSize(Math.round(22 * u)).setText(button).setPosition(0, this.btnRect.y + bh / 2);
     this.draw();
   }
@@ -165,11 +171,14 @@ export class Overlay {
   }
 
   /** Vrai si (x, y) est sur le bouton de langue. */
-  langAt(x, y) {
-    const r = this.langRect; if (!this.visible || !r) return false;
+  langAt(x, y, r = this.langRect) {
+    if (!this.visible || !r) return false;
     const lx = x - this.box.x, ly = y - this.box.y;
     return lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h;
   }
+
+  /** Vrai si (x, y) est sur le bouton « Règles ». */
+  rulesAt(x, y) { return this.langAt(x, y, this.rulesRect); }
 
   /** Indice de l'onglet de mode sous (x, y), ou -1. */
   tabAt(x, y) {
@@ -222,11 +231,53 @@ export class Overlay {
         g.fillStyle(INK.night, 1).fillRoundedRect(s.x + p, s.y + p, s.w - 2 * p, s.h - 2 * p, (s.h - 2 * p) / 2);
       }
     }
-    if (this.langRect) { const r = this.langRect; g.lineStyle(2 * u, INK.night, 0.6).strokeRoundedRect(r.x, r.y, r.w, r.h, r.h / 2); }
+    for (const r of [this.langRect, this.rulesRect]) if (r) g.lineStyle(2 * u, INK.night, 0.6).strokeRoundedRect(r.x, r.y, r.w, r.h, r.h / 2);
     if (this.meRow) g.fillStyle(INK.yellow, 1).fillRoundedRect(-cw / 2 + 16 * u, this.meRow.y, cw - 32 * u, this.meRow.h, this.meRow.h / 2); // ta partie, surlignée
     g.fillStyle(this.hover ? 0xff70c3 : INK.pink, 1).fillRoundedRect(b.x, b.y, b.w, b.h, b.h / 2);
     g.lineStyle(2.5 * u, INK.night, 1).strokeRoundedRect(b.x + 3 * u, b.y + 2 * u, b.w, b.h, b.h / 2); // contour mal calé, façon riso
   }
 
   setHover(h) { if (h !== this.hover) { this.hover = h; this.draw(); } }
+}
+
+/** En 16:9, les marges à gauche et à droite de la cuve accueillent deux étiquettes : règles et meilleurs scores. */
+export class SidePanels {
+  constructor(scene) {
+    this.scene = scene;
+    this.left = this.label(scene, 1.5);
+    this.right = this.label(scene, -1.5);
+  }
+
+  label(scene, angle) {
+    const box = scene.add.container(0, 0).setDepth(14).setAngle(angle);
+    const g = scene.add.graphics();
+    const head = text(scene).setOrigin(0.5, 0);
+    const body = text(scene, '500').setOrigin(0.5, 0).setLineSpacing(2);
+    box.add([g, head, body]);
+    return { box, g, head, body };
+  }
+
+  /** rules : texte des règles ; title + lines : tableau des scores du mode. */
+  update(L, rules, title, lines) {
+    this.L = L;
+    const u = L.u, margin = L.jarX / u;
+    const on = margin >= 230; // assez de place seulement en paysage large
+    this.left.box.setVisible(on); this.right.box.setVisible(on);
+    if (!on) return;
+    const w = Math.min(250, margin - 50) * u;
+    this.fill(this.left, t('rules'), rules, w, u);
+    this.fill(this.right, title, lines, w, u);
+    this.left.box.setPosition(L.jarX / 2, L.jarY + 10 * u);
+    this.right.box.setPosition(L.jarX + L.jarW + (L.w - L.jarX - L.jarW) / 2, L.jarY + 10 * u);
+  }
+
+  fill(p, head, body, w, u) {
+    p.head.setFontSize(Math.round(24 * u)).setText(head).setPosition(0, 18 * u);
+    p.body.setFontSize(Math.round(16 * u)).setText(body).setPosition(0, 18 * u + p.head.height + 10 * u).setWordWrapWidth(w - 36 * u);
+    const h = 18 * u + p.head.height + 10 * u + p.body.height + 22 * u;
+    p.g.clear();
+    p.g.fillStyle(INK.night, 1).fillRect(-w / 2 + 3 * u, 3 * u, w, h);
+    p.g.fillStyle(0xffffff, 1).fillRect(-w / 2, 0, w, h);
+    p.g.lineStyle(2 * u, INK.night, 1).strokeRect(-w / 2 + 7 * u, 7 * u, w - 14 * u, h - 14 * u);
+  }
 }
