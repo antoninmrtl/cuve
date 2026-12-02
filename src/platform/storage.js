@@ -18,9 +18,9 @@ export const loadScores = (mode) => read(mode);
 export const loadBest = (mode) => read(mode)[0]?.s || 0;
 
 /** Ajoute une partie. Renvoie la nouvelle liste et le rang de la partie (1 = record, 0 = hors du top). */
-export function addScore(mode, s, c) {
+export function addScore(mode, s, c, n = '') {
   if (!(s > 0)) return { list: read(mode), rank: 0, id: 0 }; // une partie à 0 point ne compte pas
-  const entry = { s, c, d: new Date().toISOString().slice(0, 10), id: Date.now() };
+  const entry = { s, c, n, d: new Date().toISOString().slice(0, 10), id: Date.now() };
   const list = [...read(mode), entry].sort((a, b) => b.s - a.s).slice(0, MAX);
   memory[mode] = list;
   try { localStorage.setItem(keyOf(mode), JSON.stringify(list)); } catch { /* ignoré */ }
@@ -58,3 +58,9 @@ export function streak(days, today) {
     n++; d.setDate(d.getDate() - 1);
   }
 }
+
+// Pseudo du joueur (12 caractères max, sans caractères de contrôle ni < >)
+export const cleanPseudo = (v) => String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 12);
+let pseudoMem = '';
+export function loadPseudo() { try { return cleanPseudo(localStorage.getItem('cuve.pseudo')) || pseudoMem; } catch { return pseudoMem; } }
+export function savePseudo(v) { pseudoMem = cleanPseudo(v); try { localStorage.setItem('cuve.pseudo', pseudoMem); } catch { /* ignoré */ } return pseudoMem; }

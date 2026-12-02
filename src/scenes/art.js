@@ -6,6 +6,7 @@ export const INK = {
   paper: 0xe4ecee, paperCss: '#E4ECEE',
   night: 0x1f3b73, nightCss: '#1F3B73',
   blue: 0x0078bf, teal: 0x00a19a, yellow: 0xffd400, pink: 0xff48b0, pinkCss: '#FF48B0',
+  red: 0xe8412c, redCss: '#E8412C', gold: 0xffd400, goldCss: '#FFD400', // encre rouge : ce qui coûte des points
   water: '#BFDDEA', zinc: '#8FA6B2', lost: 0x8a97a8, lostCss: '#5B6B80',
 };
 
@@ -60,15 +61,21 @@ export function makeTextures(scene) {
     c.strokeStyle = '#ffffff'; c.lineWidth = 6; c.setLineDash([11, 8]);
     c.beginPath(); c.arc(s / 2, s / 2, s / 2 - 4, 0, Math.PI * 2); c.stroke();
   });
-  canvasTex(scene, 'soap', 256, 176, (c, w, h) => { // pain de savon dur : blanc, lettres gravées en creux
-    c.fillStyle = '#ffffff'; c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 54); c.fill();
-    c.strokeStyle = 'rgba(31,59,115,0.35)'; c.lineWidth = 7; c.beginPath(); c.roundRect(30, 28, w - 60, h - 56, 34); c.stroke();
-    c.fillStyle = 'rgba(31,59,115,0.35)';
-    for (const x of [0.36, 0.5, 0.64]) { c.beginPath(); c.arc(w * x, h / 2, 9, 0, Math.PI * 2); c.fill(); }
-  });
-  canvasTex(scene, 'soapline', 256, 176, (c, w, h) => {
-    c.strokeStyle = '#ffffff'; c.lineWidth = 8; c.beginPath(); c.roundRect(6, 6, w - 12, h - 12, 52); c.stroke();
-  });
+  // étoile / oursin : polygone à pointes, plein (corps) ou en trait (contour décalé)
+  const spikes = (c, s, n, inner, fill) => {
+    c.beginPath();
+    for (let i = 0; i < n * 2; i++) {
+      const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2;
+      const r = (i % 2 ? inner : 1) * (s / 2 - 8);
+      c.lineTo(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r);
+    }
+    c.closePath();
+    if (fill) { c.fillStyle = '#ffffff'; c.fill(); } else { c.strokeStyle = '#ffffff'; c.lineWidth = 8; c.lineJoin = 'round'; c.stroke(); }
+  };
+  canvasTex(scene, 'urchin', 256, 256, (c, s) => spikes(c, s, 14, 0.74, true));     // piège : oursin à 14 pointes
+  canvasTex(scene, 'urchinline', 256, 256, (c, s) => spikes(c, s, 14, 0.74, false));
+  canvasTex(scene, 'star', 256, 256, (c, s) => spikes(c, s, 5, 0.5, true));          // bonus : étoile
+  canvasTex(scene, 'starline', 256, 256, (c, s) => spikes(c, s, 5, 0.5, false));
   canvasTex(scene, 'dot', 32, 32, (c, s) => {
     c.fillStyle = '#ffffff'; c.beginPath(); c.arc(s / 2, s / 2, s / 2 - 1, 0, Math.PI * 2); c.fill();
   });

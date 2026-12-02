@@ -58,3 +58,9 @@ RÉSULTAT : (à remplir après les parties d'Antonin)
 - Piste 1, la plus simple : les classements de CrazyGames (SDK `leaderboard`, envoi depuis le jeu ; une seule table par jeu, réservé aux jeux qu'ils invitent). Docs : https://docs.crazygames.com/sdk/leaderboards/
 - Piste 2 : le futur serveur d'Antonin (anti-triche à prévoir : vérifier les scores côté serveur). Interdit tant que le jeu est en test sur les portails (aucune requête externe).
 - Prévoir une table par mode, ou seulement Classique si le portail n'en autorise qu'une.
+
+## Bulles spéciales et autres ajouts (2026-12-02)
+- Oursin rouge « − » (ex-savon dur) : ne gonfle pas, bloque les chaînes, fait éclater les bulles qui le touchent ; le toucher le retire mais coûte 15 points.
+- Étoile jaune « ×2 » : offerte seulement après une chaîne de 5+, à l'endroit de la chaîne ; une chaîne qui la contient vaut double ; part au bout de 7 s ou si une bulle la touche.
+- Simulation (60 parties) : Classique 18 contre 3375, Sursis 10 contre 8312, Dix coups 6 contre 526. Les chaînes gagnent toujours nettement.
+- Aussi : défi du jour (même cuve pour tous, série de jours), cachet + ralenti pour les chaînes de 6+, traduction FR/EN, pseudo enregistré avec les scores.

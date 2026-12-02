@@ -82,14 +82,28 @@ export class Overlay {
   }
 
   /** `table` = [{ rank, s, c, me }] : les meilleurs scores, `me` surligne la partie qui vient de finir. */
-  show(title, lines, button, table = [], tabs = null, heading = t('best')) {
-    this.content = { title, lines, button, table, tabs, heading };
+  show(title, lines, button, table = [], tabs = null, heading = t('best'), pseudo = false) {
+    this.content = { title, lines, button, table, tabs, heading, pseudo };
     this.setVisible(true);
     this.layout(this.L);
     this.scene.tweens.add({ targets: this.box, angle: { from: -7, to: -2 }, scale: { from: 0.85, to: 1 }, duration: 320, ease: 'Back.easeOut' });
   }
 
-  hide() { this.setVisible(false); }
+  hide() { this.setVisible(false); this.placeInput(); }
+
+  /** Place le vrai champ <input> du pseudo par-dessus la carte (en px CSS), ou le cache. */
+  placeInput() {
+    const el = document.getElementById('pseudo');
+    if (!el) return;
+    const r = this.visible && this.pseudoRect;
+    if (!r) { el.style.display = 'none'; if (document.activeElement === el) el.blur(); return; }
+    const c = this.scene.game.canvas.getBoundingClientRect();
+    const k = c.width / this.L.w;
+    Object.assign(el.style, {
+      display: 'block', left: `${c.left + (this.box.x + r.x) * k}px`, top: `${c.top + (this.box.y + r.y) * k}px`,
+      width: `${r.w * k}px`, height: `${r.h * k}px`, fontSize: `${Math.round(16 * this.L.u * k)}px`,
+    });
+  }
   setVisible(v) { this.visible = v; this.dim.setVisible(v); this.box.setVisible(v); }
 
   /** Vrai si (x, y) est sur le bouton (survol à la souris ; l'inclinaison de 2° est négligée). */
@@ -105,13 +119,14 @@ export class Overlay {
     const u = L.u;
     const { title, lines, button, table, tabs, heading } = this.content;
     const langH = tabs?.lang ? 50 : 0; // bouton de langue sous « Jouer »
+    const pseudoH = this.content.pseudo ? 56 : 0; // champ pseudo au-dessus de « Jouer » (écran d'accueil)
     this.dim.setSize(L.w, L.h);
     this.cw = Math.min(300 * u, L.w - 48 * u);
     const tabsH = tabs ? (tabs.extra ? 106 : 58) : 0;
-    const fit = Math.max(0, Math.floor((L.h / u - 270 - tabsH - langH - 34 - 28) / 28));
+    const fit = Math.max(0, Math.floor((L.h / u - 270 - tabsH - langH - pseudoH - 34 - 28) / 28));
     const shown = table.slice(0, Math.min(5, fit));
     const tableH = shown.length ? 34 + shown.length * 28 : 0;
-    this.ch = (270 + tabsH + tableH + langH) * u;
+    this.ch = (270 + tabsH + tableH + langH + pseudoH) * u;
     const cy = Math.min(Math.max(L.jarY + L.jarH / 2, this.ch / 2 + 14 * u), L.h - this.ch / 2 - 14 * u); // la carte reste dans l'écran
     this.box.setPosition(L.w / 2, cy).setAngle(-2);
     const top = -this.ch / 2;
@@ -123,6 +138,9 @@ export class Overlay {
     this.btnRect = { x: -bw / 2, y: this.ch / 2 - bh - (26 + langH) * u, w: bw, h: bh };
     const lw = 130 * u, lh = 40 * u;
     this.langRect = langH ? { x: -lw / 2, y: this.ch / 2 - lh - 22 * u, w: lw, h: lh } : null;
+    const pw = Math.min(220 * u, this.cw - 60 * u), ph = 44 * u;
+    this.pseudoRect = pseudoH ? { x: -pw / 2, y: this.btnRect.y - ph - 12 * u, w: pw, h: ph } : null;
+    this.placeInput();
     this.langText.setVisible(!!langH).setFontSize(Math.round(15 * u)).setText(tabs?.lang || '').setPosition(0, this.langRect ? this.langRect.y + lh / 2 : 0);
     this.btn.setFontSize(Math.round(22 * u)).setText(button).setPosition(0, this.btnRect.y + bh / 2);
     this.draw();
@@ -176,7 +194,7 @@ export class Overlay {
       const y = y0 + 30 * u + i * 28 * u;
       r.rank.setFontSize(Math.round(15 * u)).setText(typeof e.rank === 'string' ? e.rank : `${e.rank}.`).setPosition(x0, y);
       r.score.setFontSize(Math.round(20 * u)).setText(String(e.s)).setPosition(x0 + (x1 - x0) * 0.5, y);
-      r.chain.setFontSize(Math.round(14 * u)).setText(e.c >= 2 ? t('chainOf', e.c) : '').setPosition(x1, y);
+      r.chain.setFontSize(Math.round(14 * u)).setText(e.n || (e.c >= 2 ? t('chainOf', e.c) : '')).setPosition(x1, y); // pseudo, sinon la chaîne
       if (e.me) this.meRow = { y: y - 13 * u, h: 26 * u };
     });
   }

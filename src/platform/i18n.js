@@ -9,7 +9,7 @@ const TEXT = {
     hint: 'Touche les grosses bulles.\nSi deux bulles se touchent, elles sont perdues.',
     streak: (n) => `Série : ${n} jour${n > 1 ? 's' : ''} d'affilée`, streakNone: 'Joue chaque jour pour faire une série.',
     dayBest: 'Meilleur score du jour !', dayYour: (n) => `Ton meilleur aujourd'hui : ${n}`,
-    other: 'English',
+    other: 'English', pseudo: 'Ton pseudo',
     modes: {
       classique: ['Classique', '60 secondes pour le plus gros score.'],
       sursis: ['Sursis', 'Chaque récolte rachète du temps.'],
@@ -26,7 +26,7 @@ const TEXT = {
     hint: 'Tap the big bubbles.\nIf two bubbles touch, they are lost.',
     streak: (n) => `Streak: ${n} day${n > 1 ? 's' : ''} in a row`, streakNone: 'Play every day to build a streak.',
     dayBest: 'Best score of the day!', dayYour: (n) => `Your best today: ${n}`,
-    other: 'Français',
+    other: 'Français', pseudo: 'Your nickname',
     modes: {
       classique: ['Classic', '60 seconds for the biggest score.'],
       sursis: ['Overtime', 'Every harvest buys back time.'],

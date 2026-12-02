@@ -16,5 +16,11 @@ export const CONFIG = {
   TAP_PAD: 10,
   HARD_CHANCE: 0.08,     // savon dur : chance qu'une naissance soit un pain de savon…
   HARD_MAX: 2,           // …avec au plus 2 dans la cuve
-  HARD_R: 15,            // taille fixe du savon (il ne gonfle pas)           // marge de tolérance du doigt autour d'une bulle
+  HARD_R: 15,            // taille fixe du savon (il ne gonfle pas)
+  BONUS_AFTER: 5,        // bulle ×2 : offerte après une chaîne d'au moins 5 bulles…
+  BONUS_LIFE: 7,         // …elle disparaît au bout de 7 s
+  BONUS_R: 14,
+  BONUS_VALUE: 10,
+  BONUS_MULT: 2,         // une chaîne qui contient la bulle ×2 vaut double
+  HARD_PENALTY: 15,      // toucher un savon coûte ces points (on paie pour débloquer une chaîne)           // marge de tolérance du doigt autour d'une bulle
 };

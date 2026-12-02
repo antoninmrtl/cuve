@@ -2,11 +2,11 @@
 import { CONFIG } from '../core/config.js';
 import { createGame, makeRng, step, tap, ripeness, bubbleValue, timeToTouch, bubbleAt } from '../core/rules.js';
 import { computeLayout, toScreen, toWorld } from './layout.js';
-import { playHarvest, playAccident, playMiss, playClear } from './effects.js';
+import { playHarvest, playAccident, playMiss, playClear, playExpire } from './effects.js';
 import { makeTextures, makeJarTexture, bubbleColor, FONT, FONT_TEXT, INK } from './art.js';
 import { Hud, Overlay } from './ui.js';
 import { unlockAudio } from '../platform/audio.js';
-import { loadBest, loadScores, addScore, loadMode, saveMode, loadDaily, addDaily, streak } from '../platform/storage.js';
+import { loadBest, loadScores, addScore, loadMode, saveMode, loadDaily, addDaily, streak, loadPseudo, savePseudo } from '../platform/storage.js';
 import { t, modeName, modeDesc, shortDate, getLang, setLang } from '../platform/i18n.js';
 import { MODES, modeById, modeConfig, todayKey, seedOf } from '../core/modes.js';
 
@@ -43,6 +43,12 @@ export class PlayScene extends Phaser.Scene {
     this.scale.on('resize', () => this.relayout());
     this.relayout();
     this.showTitle();
+    const el = document.getElementById('pseudo'); // champ pseudo : sauvegarde à chaque frappe
+    if (el) {
+      el.addEventListener('input', () => savePseudo(el.value));
+      el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') el.blur(); });
+      el.addEventListener('blur', () => { el.value = savePseudo(el.value); });
+    }
     window.__cuve = this; // pour les tests automatiques
   }
 
@@ -68,10 +74,12 @@ export class PlayScene extends Phaser.Scene {
       const today = todayKey(), days = loadDaily(), n = streak(days, today);
       this.best = days[today]?.s || 0;
       const lines = `${modeDesc(this.gm)}\n${n ? t('streak', n) : t('streakNone')}`;
-      return this.overlay.show('Cuve', lines, t('play'), this.dailyTable(days, today), this.tabs(), t('recent'));
+      return this.overlay.show('Cuve', lines, t('play'), this.dailyTable(days, today), this.tabs(), t('recent'), true);
     }
     this.best = loadBest(this.gm.id);
-    this.overlay.show('Cuve', modeDesc(this.gm), t('play'), this.table(loadScores(this.gm.id)), this.tabs());
+    this.overlay.show('Cuve', modeDesc(this.gm), t('play'), this.table(loadScores(this.gm.id)), this.tabs(), t('best'), true);
+    const el = document.getElementById('pseudo');
+    if (el) { el.placeholder = t('pseudo'); if (document.activeElement !== el) el.value = loadPseudo(); }
   }
 
   tabs() {
@@ -112,7 +120,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** Lignes du tableau des scores (5 premiers) ; `id` = partie à surligner. */
   table(list, id = 0) {
-    return list.slice(0, 5).map((e, i) => ({ rank: i + 1, s: e.s, c: e.c, me: e.id === id }));
+    return list.slice(0, 5).map((e, i) => ({ rank: i + 1, s: e.s, c: e.c, n: e.n, me: e.id === id }));
   }
 
   finish() {
@@ -127,7 +135,7 @@ export class PlayScene extends Phaser.Scene {
       const place = improved ? t('dayBest') : t('dayYour', this.best);
       return this.overlay.show(String(s), `${place}\n${t('streak', n)}`, t('again'), this.dailyTable(days, today), this.tabs(), t('recent'));
     }
-    const { list, rank, id } = addScore(this.gm.id, s, this.g.bestChain);
+    const { list, rank, id } = addScore(this.gm.id, s, this.g.bestChain, loadPseudo());
     this.best = list[0]?.s || 0;
     this.canRestartAt = this.time.now + 600;
     const place = rank === 1 ? t('newRecord') : rank ? t('rank', rank) : t('outOfTop');
@@ -135,6 +143,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   onKey() {
+    if (document.activeElement?.id === 'pseudo') return; // on est en train d'écrire son pseudo
     unlockAudio();
     if (this.mode === 'title' || (this.mode === 'over' && this.time.now >= this.canRestartAt)) this.start();
   }
@@ -175,6 +184,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.mode === 'play') {
       for (const ev of step(this.g, dt)) {
         if (ev.type === 'accident') playAccident(this, this.L, ev);
+        if (ev.type === 'expire') playExpire(this, this.L, ev.b);
         if (ev.type === 'over') this.finish();
       }
     }
@@ -217,8 +227,8 @@ export class PlayScene extends Phaser.Scene {
     if (!v) {
       const u = this.L.u;
       v = {
-        body: this.add.image(0, 0, b.hard ? 'soap' : 'bubble').setDepth(3),
-        outline: this.add.image(0, 0, b.hard ? 'soapline' : 'outline').setDepth(4).setTint(INK.night),
+        body: this.add.image(0, 0, b.hard ? 'urchin' : b.bonus ? 'star' : 'bubble').setDepth(3),
+        outline: this.add.image(0, 0, b.hard ? 'urchinline' : b.bonus ? 'starline' : 'outline').setDepth(4).setTint(INK.night),
         shine: this.add.image(0, 0, 'shine').setDepth(4),
         ring: this.add.image(0, 0, 'dashed').setDepth(5).setTint(INK.night).setVisible(false),
         label: this.add.text(0, 0, '', { fontFamily: FONT, color: '#ffffff' }).setOrigin(0.5).setDepth(6),
@@ -237,7 +247,7 @@ export class PlayScene extends Phaser.Scene {
       seen.add(b.id);
       const v = this.view(b);
       const k = ripeness(g, b);
-      const danger = this.mode === 'play' && !b.hard ? timeToTouch(g, b) : 9;
+      const danger = this.mode === 'play' && !b.hard && !b.bonus ? timeToTouch(g, b) : 9;
       const d = danger < DANGER ? 1 - danger / DANGER : 0;
       const shake = d * 1.8 * L.scale;
       const s = toScreen(L, b.x + Math.sin(now * 0.047 + b.id) * shake, b.y + Math.cos(now * 0.053 + b.id) * shake);
@@ -245,11 +255,16 @@ export class PlayScene extends Phaser.Scene {
       const pop = appear < 1 ? Phaser.Math.Easing.Back.Out(appear) : 1;
       const r = b.r * L.scale * pop * (b.id === this.hoverId ? 1.07 : 1);
       const col = bubbleColor(k);
-      if (b.hard) { // savon dur : un pain un peu penché, sans valeur ni reflet
-        const ang = ((b.id * 37) % 30) - 15;
-        v.body.setPosition(s.x, s.y).setDisplaySize(2.3 * r, 1.6 * r).setAngle(ang);
-        v.outline.setPosition(s.x + 2 * L.u, s.y + 1.5 * L.u).setDisplaySize(2.3 * r, 1.6 * r).setAngle(ang);
-        v.shine.setVisible(false); v.ring.setVisible(false); v.label.setVisible(false);
+      if (b.hard || b.bonus) { // piège (oursin rouge « − ») ou bonus (étoile jaune « ×2 »)
+        const spin = b.bonus ? now * 0.03 : ((b.id * 37) % 30);
+        const left = b.bonus ? g.cfg.BONUS_LIFE - (g.t - b.born) : 9;
+        const blink = left < 2 && Math.sin(now * 0.03) > 0 ? 0.35 : 1; // l'étoile clignote avant de partir
+        const size = 2.7 * r * (b.bonus ? 1 + 0.06 * Math.sin(now * 0.008) : 1);
+        v.body.setPosition(s.x, s.y).setDisplaySize(size, size).setAngle(spin).setTint(b.hard ? INK.red : INK.gold).setAlpha(blink);
+        v.outline.setPosition(s.x + 2 * L.u, s.y + 1.5 * L.u).setDisplaySize(size, size).setAngle(spin).setAlpha(blink);
+        v.shine.setVisible(false); v.ring.setVisible(false);
+        v.label.setVisible(true).setText(b.hard ? '−' : '×2').setColor(b.hard ? '#ffffff' : INK.nightCss)
+          .setFontSize(Math.round(r * (b.hard ? 1.1 : 0.75))).setPosition(s.x, s.y + r * 0.06).setAlpha(blink);
         continue;
       }
       v.body.setPosition(s.x, s.y).setDisplaySize(2 * r, 2 * r).setTint(col);

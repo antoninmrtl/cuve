@@ -37,11 +37,13 @@ export function playMiss(scene, x, y) {
   missSound();
 }
 
-/** Savon dur retiré : un nuage de mousse blanche, un petit son, pas de points. */
+/** Savon dur retiré : bulles rouges, « −15 » en rouge, son sourd : ça coûte. */
 export function playClear(scene, L, ev) {
   const b = ev.chain[0].b; const s = toScreen(L, b.x, b.y);
-  burstAt(scene, s.x, s.y, b.r * L.scale, 0xffffff, 6);
-  missSound();
+  burstAt(scene, s.x, s.y, b.r * L.scale * 1.2, INK.red, 10);
+  floatText(scene, s.x, s.y, ev.points < 0 ? `−${-ev.points}` : '0', { size: 24, color: INK.redCss, rise: 40 });
+  accidentSound();
+  scene.cameras.main.shake(80, 0.004);
 }
 
 /** Récolte : chaque bulle éclate à son tour, une note plus haute à chaque maillon. */
@@ -57,6 +59,8 @@ export function playHarvest(scene, L, g, ev) {
   });
   const s0 = toScreen(L, ev.chain[0].b.x, ev.chain[0].b.y);
   scene.time.delayedCall((n - 1) * STEP_MS + 60, () => {
+    if (ev.chain.some((c) => c.b.bonus)) floatText(scene, s0.x, s0.y - 34 * L.u, '×2', { size: 34, color: INK.goldCss, rise: 50, dur: 1100 });
+    if (ev.bonus) { const sb = toScreen(L, ev.bonus.x, ev.bonus.y); burstAt(scene, sb.x, sb.y, ev.bonus.r * L.scale * 1.4, INK.gold, 8); chainChord(n + 3); }
     floatText(scene, s0.x, s0.y, `+${ev.points}`, { size: 20 + Math.min(24, n * 3) });
     if (n >= 6) stamp(scene, L, n);
     else if (n >= 3) floatText(scene, L.w / 2, L.jarY + L.jarH * 0.2, t('bigChain', n), { size: 30 + Math.min(18, n * 2), color: INK.pinkCss, rise: 30, dur: 1200 });
@@ -78,6 +82,12 @@ de ${n}`, { ...style, color: INK.pinkCss }).setOrigin(0.5).setDepth(22).setAngle
   scene.tweens.add({ targets: both, scale: 1, alpha: 1, duration: 170, ease: 'Quad.easeIn', onComplete: () => scene.cameras.main.shake(140, 0.01) });
   scene.tweens.add({ targets: both, alpha: 0, delay: 1100, duration: 350, onComplete: () => both.forEach((t) => t.destroy()) });
   scene.slowUntil = scene.time.now + 160; // ralenti du jeu pendant que le cachet tombe
+}
+
+/** La bulle ×2 s'en va (temps écoulé ou touchée) : petit nuage jaune. */
+export function playExpire(scene, L, b) {
+  const s = toScreen(L, b.x, b.y);
+  burstAt(scene, s.x, s.y, b.r * L.scale, INK.gold, 5);
 }
 
 /** Accident : les bulles éclatent seules, en gris, son sourd, rien ne rapporte. */
