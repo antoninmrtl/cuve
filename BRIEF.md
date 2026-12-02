@@ -27,6 +27,13 @@ Résultat : faire des chaînes rapporte **×30** par rapport à tout taper vite.
 Réglages retenus après essais : portée 0,55 → 0,8 et naissances 0,85→0,45 s → 0,7→0,35 s (chaînes moyennes 3,8 → 5,2).
 À surveiller : un robot parfait gagne encore en attendant à la dernière seconde (il perd 12 bulles mais fait de plus grosses chaînes). Un humain réagit moins vite : c'est là que la tension devrait se sentir. Si Antonin trouve qu'il n'y a jamais de risque, baisser `R_MAX` ou monter `GROW_MAX`.
 
+## Modes de jeu (ajoutés le 2026-12-02, simulés avec `node tools/simulate.js`)
+| Mode | Règle | Tout taper | Chaînes | Écart |
+|---|---|---|---|---|
+| Classique | 60 s | 119 | 3626 | ×30 |
+| Sursis | 15 s au départ, chaque récolte rachète du temps (0,03 s par point, 6 s max), le temps file de plus en plus vite | 21 (meurt en 14 s) | 10950 (tient ~2 min 30) | ×521 |
+| Dix coups | 10 taps seulement (90 s max) | 10 | 556 | ×56 |
+
 ## Signaux
 GARDER SI :
 - sans explication, Antonin comprend en moins de 30 s qu'il vaut mieux attendre ;

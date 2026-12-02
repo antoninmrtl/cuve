@@ -37,11 +37,11 @@ export class Hud {
     this.best.setFontSize(Math.round(14 * u));
   }
 
-  update(score, secondsLeft, frac, best, hurry) {
+  update(score, right, frac, best, hurry) {
     const { L, g } = this; const u = L.u;
     const base = L.jarY - 30 * u; // ligne de pied des chiffres
     this.score.setText(String(score)).setPosition(L.jarX + 2 * u, base);
-    this.time.setText(String(secondsLeft)).setColor(hurry ? INK.pinkCss : INK.nightCss).setPosition(L.jarX + L.jarW - 2 * u, base);
+    this.time.setText(right).setColor(hurry ? INK.pinkCss : INK.nightCss).setPosition(L.jarX + L.jarW - 2 * u, base);
     this.best.setText(`Record ${best}`).setPosition(L.jarX + this.score.width + 14 * u, base - 14 * u);
     this.best.setVisible(this.best.x + this.best.width < this.time.x - this.time.width - 10 * u);
     // barre de temps : un trait d'encre droit
@@ -49,6 +49,14 @@ export class Hud {
     g.clear();
     g.fillStyle(INK.night, 0.15).fillRect(L.jarX, by, bw, bh);
     g.fillStyle(hurry ? INK.pink : INK.night, 1).fillRect(L.jarX, by, bw * frac, bh);
+  }
+
+  /** Sursis : affiche le temps racheté sous le chrono. */
+  gain(sec) {
+    const { L } = this; const u = L.u;
+    const t = text(this.scene).setOrigin(1, 0).setDepth(17).setColor(INK.pinkCss).setFontSize(Math.round(20 * u))
+      .setText(`+${sec.toFixed(1).replace('.', ',')} s`).setPosition(this.time.x, this.time.y + 4 * u);
+    this.scene.tweens.add({ targets: t, y: t.y + 18 * u, alpha: 0, delay: 500, duration: 500, onComplete: () => t.destroy() });
   }
 
   bump() { this.scene.tweens.add({ targets: this.score, scale: { from: 1.18, to: 1 }, duration: 180, ease: 'Back.easeOut' }); }
@@ -67,12 +75,13 @@ export class Overlay {
     this.head = text(scene, '500').setOrigin(0.5).setAlpha(0.75);
     this.box.add([this.lines, this.btn, this.head]);
     this.rows = []; // lignes du tableau des scores : { rank, score, chain }
+    this.tabTexts = []; this.tabRects = [];
     this.hover = false;
   }
 
   /** `table` = [{ rank, s, c, me }] : les meilleurs scores, `me` surligne la partie qui vient de finir. */
-  show(title, lines, button, table = []) {
-    this.content = { title, lines, button, table };
+  show(title, lines, button, table = [], tabs = null) {
+    this.content = { title, lines, button, table, tabs };
     this.setVisible(true);
     this.layout(this.L);
     this.scene.tweens.add({ targets: this.box, angle: { from: -7, to: -2 }, scale: { from: 0.85, to: 1 }, duration: 320, ease: 'Back.easeOut' });
@@ -92,22 +101,46 @@ export class Overlay {
     this.L = L;
     if (!L || !this.content) return;
     const u = L.u;
-    const { title, lines, button, table } = this.content;
+    const { title, lines, button, table, tabs } = this.content;
     this.dim.setSize(L.w, L.h);
     this.cw = Math.min(300 * u, L.w - 48 * u);
-    const fit = Math.max(0, Math.floor((L.h / u - 270 - 34 - 28) / 28));
+    const tabsH = tabs ? 52 : 0;
+    const fit = Math.max(0, Math.floor((L.h / u - 270 - tabsH - 34 - 28) / 28));
     const shown = table.slice(0, Math.min(5, fit));
     const tableH = shown.length ? 34 + shown.length * 28 : 0;
-    this.ch = (270 + tableH) * u;
+    this.ch = (270 + tabsH + tableH) * u;
     this.box.setPosition(L.w / 2, L.jarY + L.jarH / 2).setAngle(-2);
     const top = -this.ch / 2;
     this.title.set(title, (title.length > 5 ? 56 : 68) * u, 0, top + 66 * u, u);
-    this.lines.setFontSize(Math.round(17 * u)).setText(lines).setPosition(0, top + 142 * u).setWordWrapWidth(this.cw - 40 * u);
-    this.layoutTable(shown, top + 188 * u, u);
+    this.layoutTabs(tabs, top + 128 * u, u);
+    this.lines.setFontSize(Math.round(17 * u)).setText(lines).setWordWrapWidth(this.cw - 40 * u).setPosition(0, top + (142 + tabsH) * u);
+    this.layoutTable(shown, top + (188 + tabsH) * u, u);
     const bw = Math.min(200 * u, this.cw - 60 * u), bh = 54 * u;
     this.btnRect = { x: -bw / 2, y: this.ch / 2 - bh - 26 * u, w: bw, h: bh };
     this.btn.setFontSize(Math.round(22 * u)).setText(button).setPosition(0, this.btnRect.y + bh / 2);
     this.draw();
+  }
+
+  layoutTabs(tabs, y, u) {
+    const names = tabs ? tabs.names : [];
+    while (this.tabTexts.length < names.length) { const t = text(this.scene, '500').setOrigin(0.5); this.box.add(t); this.tabTexts.push(t); }
+    const inner = this.cw - 32 * u, w = inner / Math.max(1, names.length), h = 40 * u;
+    this.tabSel = tabs ? tabs.selected : -1;
+    this.tabRects = names.map((_, i) => ({ x: -inner / 2 + i * w, y: y - h / 2, w, h }));
+    this.tabTexts.forEach((t, i) => {
+      t.setVisible(i < names.length);
+      if (i >= names.length) return;
+      const r = this.tabRects[i];
+      t.setFontSize(Math.round(16 * u)).setText(names[i]).setPosition(r.x + w / 2, y)
+        .setColor(i === this.tabSel ? '#ffffff' : INK.nightCss);
+    });
+  }
+
+  /** Indice de l'onglet de mode sous (x, y), ou -1. */
+  tabAt(x, y) {
+    if (!this.visible) return -1;
+    const lx = x - this.box.x, ly = y - this.box.y;
+    return this.tabRects.findIndex((r) => lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h);
   }
 
   layoutTable(shown, y0, u) {
@@ -137,6 +170,10 @@ export class Overlay {
     g.fillStyle(INK.night, 1).fillRect(-cw / 2 + 3 * u, -ch / 2 + 3 * u, cw, ch); // encre décalée sous l'étiquette
     g.fillStyle(0xffffff, 1).fillRect(-cw / 2, -ch / 2, cw, ch);
     g.lineStyle(2 * u, INK.night, 1).strokeRect(-cw / 2 + 7 * u, -ch / 2 + 7 * u, cw - 14 * u, ch - 14 * u); // filet d'étiquette
+    this.tabRects.forEach((r, i) => { // onglets : le mode choisi est imprimé en encre nuit
+      if (i === this.tabSel) g.fillStyle(INK.night, 1).fillRect(r.x + 2 * u, r.y, r.w - 4 * u, r.h);
+      else g.lineStyle(1.5 * u, INK.night, 0.5).strokeRect(r.x + 2 * u, r.y, r.w - 4 * u, r.h);
+    });
     if (this.meRow) g.fillStyle(INK.yellow, 1).fillRect(-cw / 2 + 16 * u, this.meRow.y, cw - 32 * u, this.meRow.h); // ta partie, surlignée
     g.fillStyle(this.hover ? 0xff70c3 : INK.pink, 1).fillRect(b.x, b.y, b.w, b.h);
     g.lineStyle(2.5 * u, INK.night, 1).strokeRect(b.x + 3 * u, b.y + 2 * u, b.w, b.h); // contour mal calé, façon riso

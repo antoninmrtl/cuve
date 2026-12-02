@@ -13,7 +13,11 @@ export function makeRng(seed = Date.now()) {
 }
 
 export function createGame(rng = Math.random, cfg = CONFIG) {
-  return { cfg, rng, t: 0, nextSpawn: 0.3, nextId: 1, bubbles: [], score: 0, bestChain: 0, lost: 0, over: false };
+  return {
+    cfg, rng, t: 0, nextSpawn: 0.3, nextId: 1, bubbles: [], score: 0, bestChain: 0, lost: 0, over: false,
+    timeLeft: cfg.TIME_START ?? cfg.DURATION, // secondes restantes (le mode Sursis en rajoute)
+    tapsLeft: cfg.TAPS ?? Infinity,           // coups restants (mode Dix coups)
+  };
 }
 
 /** Taille de 0 (naissance) à 1 (éclatement seul). */
@@ -74,7 +78,14 @@ function burst(g, start, scored) {
 export function tap(g, x, y) {
   if (g.over) return null;
   const b = bubbleAt(g, x, y);
-  return b ? burst(g, b, true) : null;
+  if (!b) return null;
+  const ev = burst(g, b, true);
+  if (g.cfg.TIME_GAIN) { // Sursis : la récolte rachète du temps
+    ev.gain = Math.min(g.cfg.GAIN_MAX, ev.points * g.cfg.TIME_GAIN);
+    g.timeLeft += ev.gain;
+  }
+  if (--g.tapsLeft <= 0) g.over = true; // Dix coups : fin après le dernier tap
+  return ev;
 }
 
 function trySpawn(g) {
@@ -97,10 +108,11 @@ export function step(g, dt) {
   if (g.over) return ev;
   const { cfg } = g;
   g.t += dt;
-  if (g.t >= cfg.DURATION) { g.over = true; ev.push({ type: 'over' }); return ev; }
+  g.timeLeft -= dt * (1 + (cfg.DRAIN_GROW || 0) * g.t); // en Sursis, le temps file de plus en plus vite
+  if (g.timeLeft <= 0) { g.timeLeft = 0; g.over = true; ev.push({ type: 'over' }); return ev; }
   g.nextSpawn -= dt;
   if (g.nextSpawn <= 0) {
-    const p = g.t / cfg.DURATION;
+    const p = Math.min(1, g.t / (cfg.RAMP ?? cfg.DURATION));
     g.nextSpawn += cfg.SPAWN_START + (cfg.SPAWN_END - cfg.SPAWN_START) * p;
     const b = trySpawn(g);
     if (b) ev.push({ type: 'spawn', b });

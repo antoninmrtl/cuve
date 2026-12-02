@@ -1,28 +1,31 @@
-// Tableau des scores local (10 meilleurs). try/catch : en navigation privée ou dans l'iframe
-// d'un portail, localStorage peut être refusé ; on garde alors les scores en mémoire.
-const KEY = 'cuve.scores';
-const OLD_KEY = 'cuve.record';
+// Scores locaux : 10 meilleurs par mode de jeu, + dernier mode choisi. try/catch : en navigation
+// privée ou dans l'iframe d'un portail, localStorage peut être refusé ; on garde alors tout en mémoire.
 const MAX = 10;
-let memory = [];
+const memory = {};
+const keyOf = (mode) => (mode === 'classique' ? 'cuve.scores' : `cuve.scores.${mode}`); // classique garde la clé de la v1
 
-function read() {
+function read(mode) {
   try {
-    const list = JSON.parse(localStorage.getItem(KEY) || '[]');
+    const list = JSON.parse(localStorage.getItem(keyOf(mode)) || '[]');
     if (Array.isArray(list) && list.length) return list.filter((e) => Number.isFinite(e?.s)).slice(0, MAX);
-    const old = Number(localStorage.getItem(OLD_KEY)) || 0; // ancien record de la v1
-    return old > 0 ? [{ s: old, c: 0, d: '' }] : memory;
-  } catch { return memory; }
+    const old = mode === 'classique' ? Number(localStorage.getItem('cuve.record')) || 0 : 0; // record de la toute 1re version
+    return old > 0 ? [{ s: old, c: 0, d: '' }] : memory[mode] || [];
+  } catch { return memory[mode] || []; }
 }
 
-/** Les meilleurs scores, du plus haut au plus bas : [{ s: score, c: plus longue chaîne, d: 'AAAA-MM-JJ' }]. */
-export const loadScores = () => read();
-export const loadBest = () => read()[0]?.s || 0;
+/** Les meilleurs scores d'un mode, du plus haut au plus bas : [{ s: score, c: plus longue chaîne, d: 'AAAA-MM-JJ' }]. */
+export const loadScores = (mode) => read(mode);
+export const loadBest = (mode) => read(mode)[0]?.s || 0;
 
 /** Ajoute une partie. Renvoie la nouvelle liste et le rang de la partie (1 = record, 0 = hors du top). */
-export function addScore(s, c) {
+export function addScore(mode, s, c) {
   const entry = { s, c, d: new Date().toISOString().slice(0, 10), id: Date.now() };
-  const list = [...read(), entry].sort((a, b) => b.s - a.s).slice(0, MAX);
-  memory = list;
-  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* ignoré */ }
+  const list = [...read(mode), entry].sort((a, b) => b.s - a.s).slice(0, MAX);
+  memory[mode] = list;
+  try { localStorage.setItem(keyOf(mode), JSON.stringify(list)); } catch { /* ignoré */ }
   return { list, rank: list.indexOf(entry) + 1, id: entry.id };
 }
+
+let lastMode = 'classique';
+export function loadMode() { try { return localStorage.getItem('cuve.mode') || lastMode; } catch { return lastMode; } }
+export function saveMode(id) { lastMode = id; try { localStorage.setItem('cuve.mode', id); } catch { /* ignoré */ } }

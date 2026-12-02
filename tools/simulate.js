@@ -1,6 +1,7 @@
 // Simule plusieurs façons de jouer pour vérifier que « attendre et faire des chaînes » bat « tout taper vite ».
 // Usage : node tools/simulate.js [nombre de parties]
 import { CONFIG } from '../src/core/config.js';
+import { MODES, modeConfig } from '../src/core/modes.js';
 import { createGame, makeRng, step, tap, previewTap, ripeness, timeToTouch } from '../src/core/rules.js';
 
 const DT = 1 / 60;
@@ -26,7 +27,7 @@ const STRATEGIES = {
 function play(pick, seed, cfg) {
   const g = createGame(makeRng(seed), cfg);
   let cd = 0, taps = 0;
-  while (!g.over) {
+  while (!g.over && g.t < 600) { // 10 min max (Sursis peut durer)
     step(g, DT);
     cd -= DT;
     if (cd <= 0 && !g.over) {
@@ -34,7 +35,7 @@ function play(pick, seed, cfg) {
       if (b) { tap(g, b.x, b.y); taps++; cd = TAP_COOLDOWN; }
     }
   }
-  return { score: g.score, chain: g.bestChain, lost: g.lost, taps };
+  return { score: g.score, chain: g.bestChain, lost: g.lost, taps, duree: g.t };
 }
 
 export function evaluate(cfg = CONFIG, runs = 200) {
@@ -42,15 +43,19 @@ export function evaluate(cfg = CONFIG, runs = 200) {
   for (const [name, pick] of Object.entries(STRATEGIES)) {
     const all = Array.from({ length: runs }, (_, i) => play(pick, 1000 + i, cfg));
     const avg = (k) => all.reduce((s, r) => s + r[k], 0) / runs;
-    res[name] = { score: Math.round(avg('score')), chaineMax: +avg('chain').toFixed(1), perdues: Math.round(avg('lost')), taps: Math.round(avg('taps')) };
+    res[name] = { score: Math.round(avg('score')), chaineMax: +avg('chain').toFixed(1), perdues: Math.round(avg('lost')), taps: Math.round(avg('taps')), duree: Math.round(avg('duree')) };
   }
   return res;
 }
 
 if (process.argv[1]?.endsWith('simulate.js')) {
   const runs = +process.argv[2] || 200;
-  const r = evaluate(CONFIG, runs);
-  console.table(r);
-  const ratio = r['attendre et faire des chaînes'].score / r['tout taper tout de suite'].score;
-  console.log(`Chaînes / tout taper = x${ratio.toFixed(1)} (${runs} parties par stratégie)`);
+  for (const mode of MODES) {
+    const r = evaluate(modeConfig(mode), runs);
+    console.log(`
+=== Mode ${mode.name} (${runs} parties par stratégie) ===`);
+    console.table(r);
+    const ratio = r['attendre et faire des chaînes'].score / Math.max(1, r['tout taper tout de suite'].score);
+    console.log(`Chaînes / tout taper = x${ratio.toFixed(1)}`);
+  }
 }
