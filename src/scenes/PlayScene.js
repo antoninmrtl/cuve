@@ -1,16 +1,15 @@
-// Scène unique du prototype : écran titre, partie de 60 s, écran de fin. Rendu gris, à jeter.
+// Scène de jeu : bulles, bocal, boucle de 60 s. Les règles vivent dans src/core, l'interface dans ui.js.
 import { CONFIG } from '../core/config.js';
-import { createGame, step, tap, ripeness, bubbleValue, timeToTouch } from '../core/rules.js';
+import { createGame, step, tap, ripeness, bubbleValue, timeToTouch, bubbleAt } from '../core/rules.js';
 import { computeLayout, toScreen, toWorld } from './layout.js';
 import { playHarvest, playAccident } from './effects.js';
+import { makeTextures, makeJarTexture, bubbleColor, FONT, PALETTE } from './art.js';
+import { Hud, Overlay } from './ui.js';
 import { unlockAudio } from '../platform/audio.js';
 import { loadBest, saveBest } from '../platform/storage.js';
 
-const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
-const RES = Math.min(3, window.devicePixelRatio || 1);
-const DANGER = 0.7; // s avant éclatement : la bulle tremble et rougit
-const txt = (scene, size, color = '#ffffff', weight = '700') =>
-  scene.add.text(0, 0, '', { fontFamily: FONT, fontSize: `${size}px`, fontStyle: weight, color, resolution: RES, align: 'center' });
+const DANGER = 0.7;  // s avant éclatement : la bulle tremble et un anneau pulse
+const FIZZ = 22;     // petites bulles décoratives qui montent dans le liquide
 
 export class PlayScene extends Phaser.Scene {
   constructor() { super('play'); }
@@ -21,54 +20,45 @@ export class PlayScene extends Phaser.Scene {
     this.best = loadBest();
     this.shownScore = 0;
     this.canRestartAt = 0;
+    this.views = new Map();
+    this.hoverId = 0;
 
-    this.gfx = this.add.graphics();
-    this.valuePool = [];
-    this.hud = {
-      score: txt(this, 30).setOrigin(0, 0.5),
-      time: txt(this, 30).setOrigin(1, 0.5),
-      debug: txt(this, 12, '#8a8f98', '500').setOrigin(0.5, 0.5),
-    };
-    this.overlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.6).setOrigin(0).setDepth(30);
-    this.title = txt(this, 44).setOrigin(0.5).setDepth(31);
-    this.sub = txt(this, 18, '#c9ced6', '500').setOrigin(0.5).setDepth(31).setLineSpacing(8);
+    makeTextures(this);
+    this.jar = this.add.image(0, 0, '__DEFAULT').setOrigin(0).setDepth(0);
+    this.fizz = Array.from({ length: FIZZ }, () => this.add.image(0, 0, 'dot').setTint(PALETTE.fizz).setDepth(1));
+    this.fizz.forEach((f) => this.resetFizz(f, true));
+    this.hud = new Hud(this);
+    this.overlay = new Overlay(this);
 
     this.input.on('pointerdown', (p) => this.onPointer(p));
+    this.input.keyboard?.on('keydown-SPACE', () => this.onKey());
+    this.input.keyboard?.on('keydown-ENTER', () => this.onKey());
     this.scale.on('resize', () => this.relayout());
     this.relayout();
-    this.showTitle();
+    this.overlay.show('CUVE', 'Laisse gonfler les bulles.\nÉclate-les en chaîne.', 'Jouer');
     window.__cuve = this; // pour les tests automatiques
   }
 
   relayout() {
-    const { width: w, height: h } = this.scale;
-    this.L = computeLayout(w, h, CONFIG);
+    this.L = computeLayout(this.scale.width, this.scale.height, CONFIG);
     const L = this.L;
-    const fs = Math.round(Math.min(34, Math.max(22, L.hudH * 0.36)));
-    const pad = Math.max(L.jarX, 16);
-    this.hud.score.setFontSize(fs).setPosition(pad, L.hudY + L.hudH * 0.4);
-    this.hud.time.setFontSize(fs).setPosition(w - pad, L.hudY + L.hudH * 0.4);
-    this.hud.debug.setPosition(w / 2, L.hudY + L.hudH * 0.74);
-    this.overlay.setSize(w, h);
-    this.title.setFontSize(Math.round(Math.min(56, w * 0.11))).setPosition(w / 2, h * 0.38);
-    this.sub.setFontSize(Math.round(Math.min(20, Math.max(15, w * 0.045)))).setPosition(w / 2, h * 0.56).setWordWrapWidth(w * 0.85);
+    const pad = makeJarTexture(this, L.jarW, L.jarH, L.u);
+    this.jar.setTexture('jar').setPosition(L.jarX - pad, L.jarY - pad);
+    this.hud.layout(L);
+    this.overlay.layout(L);
   }
 
-  showTitle() {
-    this.setOverlay(true, 'CUVE', 'Touche pour commencer');
-  }
-
-  setOverlay(on, title = '', sub = '') {
-    this.overlay.setVisible(on);
-    this.title.setVisible(on).setText(title);
-    this.sub.setVisible(on).setText(sub);
+  resetFizz(f, anywhere = false) {
+    f.fx = Math.random(); f.fy = anywhere ? Math.random() : 1.02;
+    f.speed = 0.03 + Math.random() * 0.05; f.size = 2 + Math.random() * 3;
+    f.setAlpha(0.15 + Math.random() * 0.25);
   }
 
   start() {
     this.g = createGame(Math.random, CONFIG);
     this.shownScore = 0;
     this.mode = 'play';
-    this.setOverlay(false);
+    this.overlay.hide();
   }
 
   finish() {
@@ -77,62 +67,106 @@ export class PlayScene extends Phaser.Scene {
     const record = s > this.best;
     if (record) { this.best = s; saveBest(s); }
     this.canRestartAt = this.time.now + 600;
-    this.setOverlay(true, `${s}`, `${record ? 'Nouveau record !' : `Record : ${this.best}`}\nPlus longue chaîne : ${this.g.bestChain}\n\nTouche pour rejouer`);
-    this.tweens.add({ targets: this.title, scale: { from: 0.6, to: 1 }, duration: 300, ease: 'Back.easeOut' });
+    this.overlay.show(String(s), `${record ? 'Nouveau record !' : `Record : ${this.best}`}\nPlus longue chaîne : ${this.g.bestChain}`, 'Rejouer');
+  }
+
+  onKey() {
+    unlockAudio();
+    if (this.mode === 'title' || (this.mode === 'over' && this.time.now >= this.canRestartAt)) this.start();
   }
 
   onPointer(p) {
     unlockAudio();
-    if (this.mode === 'title') return this.start();
-    if (this.mode === 'over') { if (this.time.now >= this.canRestartAt) this.start(); return; }
+    if (this.mode !== 'play') return this.onKey();
     const w = toWorld(this.L, p.x, p.y);
     const ev = tap(this.g, w.x, w.y);
-    if (ev) {
-      playHarvest(this, this.L, this.g, ev);
-      this.tweens.add({ targets: this.hud.score, scale: { from: 1.25, to: 1 }, duration: 180 });
-    }
+    if (ev) { playHarvest(this, this.L, this.g, ev); this.hud.bump(); }
   }
 
   update(_, deltaMs) {
+    const dt = Math.min(deltaMs / 1000, 0.05);
     if (this.mode === 'play') {
-      for (const ev of step(this.g, Math.min(deltaMs / 1000, 0.05))) {
+      for (const ev of step(this.g, dt)) {
         if (ev.type === 'accident') playAccident(this, this.L, ev);
         if (ev.type === 'over') this.finish();
       }
     }
-    this.draw();
+    this.updateHover();
+    this.drawFizz(dt);
+    this.drawBubbles();
+    this.shownScore += (this.g.score - this.shownScore) * 0.25;
+    if (Math.abs(this.g.score - this.shownScore) < 1) this.shownScore = this.g.score;
+    const left = Math.max(0, CONFIG.DURATION - this.g.t);
+    this.hud.update(Math.round(this.shownScore), Math.ceil(left), left / CONFIG.DURATION, this.best, left <= 10 && this.mode === 'play');
   }
 
-  draw() {
-    const { g, L, gfx } = this;
-    gfx.clear();
-    gfx.fillStyle(0x2a2d33, 1).fillRoundedRect(L.jarX - 6, L.jarY - 6, L.jarW + 12, L.jarH + 12, 18);
-    gfx.lineStyle(2, 0x4a4f58, 1).strokeRoundedRect(L.jarX - 6, L.jarY - 6, L.jarW + 12, L.jarH + 12, 18);
+  /** Souris (PC) : la bulle survolée grossit un peu, le curseur devient une main. */
+  updateHover() {
+    const p = this.input.activePointer;
+    let id = 0, onBtn = false;
+    if (p && !p.wasTouch) {
+      if (this.mode === 'play') { const w = toWorld(this.L, p.x, p.y); id = bubbleAt(this.g, w.x, w.y)?.id || 0; }
+      else onBtn = this.overlay.overButton(p.x, p.y);
+    }
+    this.hoverId = id;
+    this.overlay.setHover(onBtn);
+    this.input.setDefaultCursor(id || onBtn ? 'pointer' : 'default');
+  }
 
-    let vi = 0;
-    const now = this.time.now / 1000;
+  drawFizz(dt) {
+    const L = this.L;
+    for (const f of this.fizz) {
+      f.fy -= f.speed * dt;
+      if (f.fy < -0.02) this.resetFizz(f);
+      f.setPosition(L.jarX + (f.fx + Math.sin(f.fy * 9 + f.speed * 50) * 0.01) * L.jarW, L.jarY + f.fy * L.jarH).setDisplaySize(f.size * L.u, f.size * L.u);
+    }
+  }
+
+  view(b) {
+    let v = this.views.get(b.id);
+    if (!v) {
+      const u = this.L.u;
+      v = {
+        body: this.add.image(0, 0, 'bubble').setDepth(3),
+        shine: this.add.image(0, 0, 'shine').setDepth(4),
+        ring: this.add.image(0, 0, 'ring').setDepth(5).setVisible(false),
+        label: this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '800', color: '#ffffff', stroke: PALETTE.ink, strokeThickness: Math.round(4 * u) }).setOrigin(0.5).setDepth(6),
+        born: this.time.now,
+      };
+      this.views.set(b.id, v);
+    }
+    return v;
+  }
+
+  drawBubbles() {
+    const { g, L } = this;
+    const now = this.time.now;
+    const seen = new Set();
     for (const b of g.bubbles) {
+      seen.add(b.id);
+      const v = this.view(b);
       const k = ripeness(g, b);
       const danger = this.mode === 'play' ? timeToTouch(g, b) : 9;
-      const shake = danger < DANGER ? (1 - danger / DANGER) * 1.6 * L.scale : 0;
-      const s = toScreen(L, b.x + Math.sin(now * 47 + b.id) * shake, b.y + Math.cos(now * 53 + b.id) * shake);
-      const r = b.r * L.scale;
-      gfx.fillStyle(0xdfe3ea, 0.12 + 0.45 * k).fillCircle(s.x, s.y, r);
-      gfx.lineStyle(Math.max(1.5, 2 * L.scale), danger < DANGER ? 0xff7a59 : 0xffffff, 0.55 + 0.4 * k).strokeCircle(s.x, s.y, r);
-      gfx.fillStyle(0xffffff, 0.35).fillCircle(s.x - r * 0.35, s.y - r * 0.35, r * 0.18); // reflet
-      if (r >= 15) {
-        const t = this.valuePool[vi] || (this.valuePool[vi] = txt(this, 14, '#1c1e22', '800').setOrigin(0.5).setDepth(5));
-        t.setVisible(true).setText(String(bubbleValue(g, b))).setPosition(s.x, s.y).setFontSize(Math.round(Math.min(22, r * 0.6)));
-        vi++;
+      const d = danger < DANGER ? 1 - danger / DANGER : 0;
+      const shake = d * 1.8 * L.scale;
+      const s = toScreen(L, b.x + Math.sin(now * 0.047 + b.id) * shake, b.y + Math.cos(now * 0.053 + b.id) * shake);
+      const appear = Math.min(1, (now - v.born) / 260);
+      const pop = appear < 1 ? Phaser.Math.Easing.Back.Out(appear) : 1;
+      const r = b.r * L.scale * pop * (b.id === this.hoverId ? 1.07 : 1);
+      const col = bubbleColor(k);
+      v.body.setPosition(s.x, s.y).setDisplaySize(2 * r, 2 * r).setTint(col);
+      v.shine.setPosition(s.x, s.y).setDisplaySize(2 * r, 2 * r);
+      v.ring.setVisible(d > 0);
+      if (d > 0) {
+        const pulse = 1.12 + 0.08 * Math.sin(now * 0.025);
+        v.ring.setPosition(s.x, s.y).setDisplaySize(2 * r * pulse, 2 * r * pulse).setAlpha(0.35 + 0.6 * d);
       }
+      const showLabel = r >= 15 * L.u;
+      v.label.setVisible(showLabel);
+      if (showLabel) v.label.setText(String(bubbleValue(g, b))).setPosition(s.x, s.y + r * 0.08).setFontSize(Math.round(Math.min(24 * L.u, r * 0.62)));
     }
-    for (let i = vi; i < this.valuePool.length; i++) this.valuePool[i].setVisible(false);
-
-    this.shownScore += (g.score - this.shownScore) * 0.25;
-    if (Math.abs(g.score - this.shownScore) < 1) this.shownScore = g.score;
-    this.hud.score.setText(String(Math.round(this.shownScore)));
-    const left = Math.max(0, Math.ceil(CONFIG.DURATION - g.t));
-    this.hud.time.setText(`${left}`).setColor(left <= 10 && this.mode === 'play' ? '#ff9a80' : '#ffffff');
-    this.hud.debug.setText(`record ${this.best} · chaîne max ${g.bestChain} · perdues ${g.lost} · bulles ${g.bubbles.length}`);
+    for (const [id, v] of this.views) {
+      if (!seen.has(id)) { v.body.destroy(); v.shine.destroy(); v.ring.destroy(); v.label.destroy(); this.views.delete(id); }
+    }
   }
 }

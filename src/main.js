@@ -1,12 +1,26 @@
-// Point d'entrée : crée le jeu Phaser (Phaser est chargé localement par lib/phaser.min.js).
+// Point d'entrée : attend la police Inter (locale), puis crée le jeu Phaser (chargé par lib/phaser.min.js).
 import { PlayScene } from './scenes/PlayScene.js';
+import { DPR } from './platform/screen.js';
 
-new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  backgroundColor: '#1c1e22',
-  scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
-  input: { activePointers: 3 },
-  banner: false,
-  scene: [PlayScene],
-});
+const parent = document.getElementById('game');
+const size = () => [Math.round(parent.clientWidth * DPR), Math.round(parent.clientHeight * DPR)];
+
+async function boot() {
+  try { await Promise.all([document.fonts.load('800 20px Inter'), document.fonts.load('600 20px Inter')]); } catch { /* police de secours */ }
+  const [w, h] = size();
+  const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent,
+    transparent: true,
+    scale: { mode: Phaser.Scale.NONE, width: w, height: h, zoom: 1 / DPR },
+    input: { activePointers: 3 },
+    banner: false,
+    scene: [PlayScene],
+  });
+  let pending = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => { const [nw, nh] = size(); game.scale.resize(nw, nh); game.scale.setZoom(1 / DPR); });
+  });
+}
+boot();
