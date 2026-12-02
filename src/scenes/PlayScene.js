@@ -5,6 +5,7 @@ import { computeLayout, toScreen, toWorld } from './layout.js';
 import { playHarvest, playAccident, playMiss, playClear, playExpire } from './effects.js';
 import { makeTextures, makeJarTexture, bubbleColor, FONT, FONT_TEXT, INK } from './art.js';
 import { Hud, Overlay, SidePanels } from './ui.js';
+import { VERSION } from '../platform/version.js';
 import { unlockAudio } from '../platform/audio.js';
 import { loadBest, loadScores, addScore, loadMode, saveMode, loadDaily, addDaily, streak, loadPseudo, savePseudo } from '../platform/storage.js';
 import { t, modeName, modeDesc, shortDate, getLang, setLang, tutoPage } from '../platform/i18n.js';
@@ -35,6 +36,7 @@ export class PlayScene extends Phaser.Scene {
       .setOrigin(0.5).setDepth(7).setAlpha(0);
     this.overlay = new Overlay(this);
     this.side = new SidePanels(this);
+    this.version = this.add.text(0, 0, `v${VERSION}`, { fontFamily: FONT_TEXT, fontStyle: '500', color: INK.nightCss }).setOrigin(1, 1).setDepth(35).setAlpha(0.55);
 
     this.input.on('pointerdown', (p) => this.onPointer(p));
     this.input.keyboard?.on('keydown-SPACE', () => this.onKey());
@@ -60,6 +62,7 @@ export class PlayScene extends Phaser.Scene {
     this.jar.setTexture('jar').setPosition(L.jarX - pad, L.jarY - pad);
     this.hud.layout(L);
     this.overlay.layout(L);
+    this.version.setFontSize(Math.round(12 * L.u)).setPosition(L.w - 8 * L.u, L.h - 6 * L.u); // coin bas droit
     this.refreshSide();
   }
 
