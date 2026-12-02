@@ -1,7 +1,7 @@
 // Service worker de CUVE : contourne les 10 min de cache de GitHub Pages.
 // Chaque fichier est redemandé au serveur (cache: 'no-cache' = « vérifie s'il a changé »),
 // et la copie gardée ici ne sert que hors connexion. Changer CACHE à chaque version.
-const CACHE = 'cuve-v0.14';
+const CACHE = 'cuve-v0.15';
 
 self.addEventListener('install', () => self.skipWaiting());
 

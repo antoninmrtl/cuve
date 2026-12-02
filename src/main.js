@@ -19,6 +19,9 @@ async function boot() {
   });
   let pending = 0;
   window.addEventListener('resize', () => {
+    // Pendant la saisie du pseudo, le clavier de l'iPhone change la hauteur de l'écran :
+    // on ignore ce changement (sinon la carte et le champ « s'envolent »). Un resize est relancé à la fin.
+    if (document.activeElement?.id === 'pseudo') return;
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(() => { const [nw, nh] = size(); game.scale.resize(nw, nh); game.scale.setZoom(1 / DPR); });
   });

@@ -30,6 +30,12 @@
     }
     #pseudo::placeholder { color: #1F3B73; opacity: .45; }
     #pseudo:focus { border-color: #FF48B0; }
+    /* pendant la saisie : champ fixé en haut, au-dessus du clavier du téléphone */
+    #pseudo.editing {
+      top: calc(env(safe-area-inset-top) + 16px) !important; left: 50% !important;
+      width: min(82vw, 320px) !important; height: 52px !important; font-size: 18px !important;
+      transform: translateX(-50%) !important; z-index: 10; box-shadow: 3px 2px 0 #FF48B0, 0 0 0 100vmax rgba(228,236,238,.75);
+    }
     /* grain de papier par-dessus tout, comme une impression */
     #grain {
       position: fixed; inset: 0; pointer-events: none; opacity: 0.22; mix-blend-mode: multiply;

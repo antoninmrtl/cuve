@@ -50,7 +50,15 @@ export class PlayScene extends Phaser.Scene {
     if (el) {
       el.addEventListener('input', () => savePseudo(el.value));
       el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') el.blur(); });
-      el.addEventListener('blur', () => { el.value = savePseudo(el.value); });
+      // Saisie : le champ se fixe en haut de l'écran, au-dessus du clavier (classe CSS « editing »)
+      el.addEventListener('focus', () => el.classList.add('editing'));
+      el.addEventListener('blur', () => {
+        el.value = savePseudo(el.value);
+        el.classList.remove('editing');
+        window.scrollTo(0, 0); // Safari peut laisser la page décalée après le clavier
+        window.dispatchEvent(new Event('resize')); // recalcul de la taille, ignoré pendant la saisie
+        this.relayout();
+      });
     }
     window.__cuve = this; // pour les tests automatiques
   }
@@ -191,6 +199,8 @@ ${lines || '—'}`);
   }
 
   onPointer(p) {
+    const el = document.getElementById('pseudo');
+    if (document.activeElement === el) return el.blur(); // tap à côté du champ : ferme juste le clavier
     unlockAudio();
     if (this.mode === 'tuto') return this.onKey();
     if (this.mode === 'title' || this.mode === 'over') {
