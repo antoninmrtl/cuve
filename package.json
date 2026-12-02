@@ -1,0 +1,8 @@
+{
+  "name": "cuve",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "simulate": "node tools/simulate.js"
+  }
+}

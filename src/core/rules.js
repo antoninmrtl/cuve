@@ -1,0 +1,126 @@
+// Règles de CUVE, sans Phaser : utilisables dans le jeu ET dans la simulation node.
+import { CONFIG } from './config.js';
+
+export function makeRng(seed = Date.now()) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function createGame(rng = Math.random, cfg = CONFIG) {
+  return { cfg, rng, t: 0, nextSpawn: 0.3, nextId: 1, bubbles: [], score: 0, bestChain: 0, lost: 0, over: false };
+}
+
+/** Taille de 0 (naissance) à 1 (éclatement seul). */
+export const ripeness = (g, b) => Math.min(1, (b.r - g.cfg.R0) / (g.cfg.R_MAX - g.cfg.R0));
+
+/** Valeur d'une bulle récoltée seule : presque rien tant qu'elle est petite. */
+export const bubbleValue = (g, b) => 1 + Math.floor(g.cfg.VALUE_K * ripeness(g, b) ** 2);
+
+export const chainPoints = (g, values) =>
+  values.length ? Math.round(values.reduce((s, v) => s + v, 0) * g.cfg.CHAIN_MULT ** (values.length - 1)) : 0;
+
+const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
+
+/** Secondes avant que la bulle éclate seule (contact ou taille max), si personne ne tape. */
+export function timeToTouch(g, b) {
+  let t = (g.cfg.R_MAX - b.r) / b.grow;
+  for (const o of g.bubbles) if (o !== b) t = Math.min(t, gap(b, o) / (b.grow + o.grow));
+  return t;
+}
+
+/** Bulles emportées si `start` éclate : liste ordonnée avec la profondeur (pour les sons en gamme). */
+export function chainFrom(g, start) {
+  const seen = new Set([start.id]);
+  const out = [{ b: start, depth: 0 }];
+  for (let i = 0; i < out.length; i++) {
+    const { b, depth } = out[i];
+    const reach = g.cfg.REACH_K * b.r;
+    for (const o of g.bubbles) {
+      if (!seen.has(o.id) && gap(b, o) <= reach) { seen.add(o.id); out.push({ b: o, depth: depth + 1 }); }
+    }
+  }
+  return out;
+}
+
+/** Points que rapporterait un tap sur `b` (sans rien changer). */
+export const previewTap = (g, b) => chainPoints(g, chainFrom(g, b).map((c) => bubbleValue(g, c.b)));
+
+export function bubbleAt(g, x, y) {
+  let best = null, bestD = Infinity;
+  for (const b of g.bubbles) {
+    const d = Math.hypot(b.x - x, b.y - y) - b.r;
+    if (d <= g.cfg.TAP_PAD && d < bestD) { best = b; bestD = d; }
+  }
+  return best;
+}
+
+function burst(g, start, scored) {
+  const chain = chainFrom(g, start);
+  const ids = new Set(chain.map((c) => c.b.id));
+  g.bubbles = g.bubbles.filter((b) => !ids.has(b.id));
+  const points = scored ? chainPoints(g, chain.map((c) => bubbleValue(g, c.b))) : 0;
+  if (scored) { g.score += points; g.bestChain = Math.max(g.bestChain, chain.length); }
+  else g.lost += chain.length;
+  return { type: scored ? 'harvest' : 'accident', chain, points };
+}
+
+/** Le joueur tape en (x, y). Renvoie l'événement, ou null si rien n'est touché. */
+export function tap(g, x, y) {
+  if (g.over) return null;
+  const b = bubbleAt(g, x, y);
+  return b ? burst(g, b, true) : null;
+}
+
+function trySpawn(g) {
+  const { cfg, rng } = g;
+  for (let k = 0; k < 24; k++) {
+    const b = { id: g.nextId, r: cfg.R0, x: cfg.R0 + rng() * (cfg.JAR_W - 2 * cfg.R0), y: cfg.R0 + rng() * (cfg.JAR_H - 2 * cfg.R0) };
+    if (g.bubbles.every((o) => gap(b, o) >= cfg.SPAWN_GAP)) {
+      b.grow = cfg.GROW_MIN + rng() * (cfg.GROW_MAX - cfg.GROW_MIN);
+      g.nextId++;
+      g.bubbles.push(b);
+      return b;
+    }
+  }
+  return null;
+}
+
+/** Avance le temps. Renvoie la liste des événements (naissances, accidents, fin). */
+export function step(g, dt) {
+  const ev = [];
+  if (g.over) return ev;
+  const { cfg } = g;
+  g.t += dt;
+  if (g.t >= cfg.DURATION) { g.over = true; ev.push({ type: 'over' }); return ev; }
+  g.nextSpawn -= dt;
+  if (g.nextSpawn <= 0) {
+    const p = g.t / cfg.DURATION;
+    g.nextSpawn += cfg.SPAWN_START + (cfg.SPAWN_END - cfg.SPAWN_START) * p;
+    const b = trySpawn(g);
+    if (b) ev.push({ type: 'spawn', b });
+  }
+  for (const b of g.bubbles) {
+    // les parois bloquent la croissance : la bulle grossit jusqu'à toucher le bord, sans le dépasser
+    b.r = Math.min(b.r + b.grow * dt, cfg.R_MAX);
+    b.x = Math.min(Math.max(b.x, b.r), cfg.JAR_W - b.r);
+    b.y = Math.min(Math.max(b.y, b.r), cfg.JAR_H - b.r);
+  }
+  // une bulle trop grosse, ou deux bulles qui se touchent : éclatement en chaîne, sans points
+  for (let guard = 0; guard < 50; guard++) {
+    let culprit = g.bubbles.find((b) => b.r >= cfg.R_MAX);
+    if (!culprit) {
+      outer: for (let i = 0; i < g.bubbles.length; i++)
+        for (let j = i + 1; j < g.bubbles.length; j++)
+          if (gap(g.bubbles[i], g.bubbles[j]) <= 0) { culprit = g.bubbles[i]; break outer; }
+    }
+    if (!culprit) break;
+    ev.push(burst(g, culprit, false));
+  }
+  return ev;
+}
