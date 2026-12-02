@@ -24,3 +24,9 @@ async function boot() {
   });
 }
 boot();
+
+// Service worker (sw.js) : seulement sur le site d'Antonin, pour voir les mises à jour tout de suite.
+// Jamais sur les portails (CrazyGames, Poki) ni en local.
+if ('serviceWorker' in navigator && /(^|\.)(github\.io|amartel\.website)$/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { /* pas grave */ });
+}
