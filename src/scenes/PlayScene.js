@@ -6,7 +6,7 @@ import { playHarvest, playAccident } from './effects.js';
 import { makeTextures, makeJarTexture, bubbleColor, FONT, INK } from './art.js';
 import { Hud, Overlay } from './ui.js';
 import { unlockAudio } from '../platform/audio.js';
-import { loadBest, saveBest } from '../platform/storage.js';
+import { loadBest, loadScores, addScore } from '../platform/storage.js';
 
 const DANGER = 0.7;  // s avant éclatement : la bulle tremble et un anneau pointillé tourne
 const FIZZ = 18;     // grains de mousse décoratifs qui montent dans l'eau
@@ -35,7 +35,7 @@ export class PlayScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ENTER', () => this.onKey());
     this.scale.on('resize', () => this.relayout());
     this.relayout();
-    this.overlay.show('Cuve', 'Laisse gonfler la mousse,\npuis fais-la éclater en chaîne.', 'Jouer');
+    this.overlay.show('Cuve', 'Laisse gonfler la mousse,\npuis fais-la éclater en chaîne.', 'Jouer', this.table(loadScores()));
     window.__cuve = this; // pour les tests automatiques
   }
 
@@ -61,13 +61,20 @@ export class PlayScene extends Phaser.Scene {
     this.overlay.hide();
   }
 
+  /** Lignes du tableau des scores (5 premiers) ; `id` = partie à surligner. */
+  table(list, id = 0) {
+    return list.slice(0, 5).map((e, i) => ({ rank: i + 1, s: e.s, c: e.c, me: e.id === id }));
+  }
+
   finish() {
     this.mode = 'over';
     const s = this.g.score;
-    const record = s > this.best;
-    if (record) { this.best = s; saveBest(s); }
+    const { list, rank, id } = addScore(s, this.g.bestChain);
+    this.best = list[0].s;
     this.canRestartAt = this.time.now + 600;
-    this.overlay.show(String(s), `${record ? 'Nouveau record !' : `Record : ${this.best}`}\nPlus longue chaîne : ${this.g.bestChain}`, 'Rejouer');
+    const place = rank === 1 ? 'Nouveau record !' : rank ? `${rank}e meilleur score` : 'Hors du top 10';
+    this.overlay.show(String(s), `${place}
+Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id));
   }
 
   onKey() {
@@ -131,7 +138,7 @@ export class PlayScene extends Phaser.Scene {
         outline: this.add.image(0, 0, 'outline').setDepth(4).setTint(INK.night),
         shine: this.add.image(0, 0, 'shine').setDepth(4),
         ring: this.add.image(0, 0, 'dashed').setDepth(5).setTint(INK.night).setVisible(false),
-        label: this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '800', color: '#ffffff' }).setOrigin(0.5).setDepth(6),
+        label: this.add.text(0, 0, '', { fontFamily: FONT, color: '#ffffff' }).setOrigin(0.5).setDepth(6),
         born: this.time.now,
       };
       this.views.set(b.id, v);

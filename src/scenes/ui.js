@@ -1,8 +1,9 @@
 // Interface : HUD posé sur le carrelage, et étiquette de lessive pour le titre / la fin de partie.
-import { FONT, INK } from './art.js';
+import { FONT, FONT_TEXT, INK } from './art.js';
 
+// '800' = Bagel Fat One (chiffres, titres), '500' = Baloo 2 (phrases)
 const text = (scene, weight = '800', color = INK.nightCss) =>
-  scene.add.text(0, 0, '', { fontFamily: FONT, fontStyle: weight, color, align: 'center' });
+  scene.add.text(0, 0, '', { fontFamily: weight === '800' ? FONT : FONT_TEXT, fontStyle: weight === '800' ? 'normal' : '500', color, align: 'center' });
 
 /** Texte « double impression » : copie rose fluo décalée derrière l'encre nuit. */
 class RisoText {
@@ -63,12 +64,15 @@ export class Overlay {
     this.title = new RisoText(scene, this.box);
     this.lines = text(scene, '500').setOrigin(0.5).setLineSpacing(4);
     this.btn = text(scene).setOrigin(0.5);
-    this.box.add([this.lines, this.btn]);
+    this.head = text(scene, '500').setOrigin(0.5).setAlpha(0.75);
+    this.box.add([this.lines, this.btn, this.head]);
+    this.rows = []; // lignes du tableau des scores : { rank, score, chain }
     this.hover = false;
   }
 
-  show(title, lines, button) {
-    this.content = { title, lines, button };
+  /** `table` = [{ rank, s, c, me }] : les meilleurs scores, `me` surligne la partie qui vient de finir. */
+  show(title, lines, button, table = []) {
+    this.content = { title, lines, button, table };
     this.setVisible(true);
     this.layout(this.L);
     this.scene.tweens.add({ targets: this.box, angle: { from: -7, to: -2 }, scale: { from: 0.85, to: 1 }, duration: 320, ease: 'Back.easeOut' });
@@ -88,18 +92,43 @@ export class Overlay {
     this.L = L;
     if (!L || !this.content) return;
     const u = L.u;
-    const { title, lines, button } = this.content;
+    const { title, lines, button, table } = this.content;
     this.dim.setSize(L.w, L.h);
     this.cw = Math.min(300 * u, L.w - 48 * u);
-    this.ch = 270 * u;
+    const fit = Math.max(0, Math.floor((L.h / u - 270 - 34 - 28) / 28));
+    const shown = table.slice(0, Math.min(5, fit));
+    const tableH = shown.length ? 34 + shown.length * 28 : 0;
+    this.ch = (270 + tableH) * u;
     this.box.setPosition(L.w / 2, L.jarY + L.jarH / 2).setAngle(-2);
     const top = -this.ch / 2;
     this.title.set(title, (title.length > 5 ? 56 : 68) * u, 0, top + 66 * u, u);
     this.lines.setFontSize(Math.round(17 * u)).setText(lines).setPosition(0, top + 142 * u).setWordWrapWidth(this.cw - 40 * u);
+    this.layoutTable(shown, top + 188 * u, u);
     const bw = Math.min(200 * u, this.cw - 60 * u), bh = 54 * u;
     this.btnRect = { x: -bw / 2, y: this.ch / 2 - bh - 26 * u, w: bw, h: bh };
     this.btn.setFontSize(Math.round(22 * u)).setText(button).setPosition(0, this.btnRect.y + bh / 2);
     this.draw();
+  }
+
+  layoutTable(shown, y0, u) {
+    this.head.setVisible(shown.length > 0).setFontSize(Math.round(15 * u)).setText('Meilleurs scores').setPosition(0, y0);
+    while (this.rows.length < shown.length) {
+      const r = { rank: text(this.scene, '500').setOrigin(0, 0.5), score: text(this.scene).setOrigin(1, 0.5), chain: text(this.scene, '500').setOrigin(1, 0.5) };
+      this.box.add([r.rank, r.score, r.chain]);
+      this.rows.push(r);
+    }
+    const x0 = -this.cw / 2 + 30 * u, x1 = this.cw / 2 - 30 * u;
+    this.meRow = null;
+    this.rows.forEach((r, i) => {
+      const e = shown[i];
+      [r.rank, r.score, r.chain].forEach((t) => t.setVisible(!!e));
+      if (!e) return;
+      const y = y0 + 30 * u + i * 28 * u;
+      r.rank.setFontSize(Math.round(15 * u)).setText(`${e.rank}.`).setPosition(x0, y);
+      r.score.setFontSize(Math.round(20 * u)).setText(String(e.s)).setPosition(x0 + (x1 - x0) * 0.5, y);
+      r.chain.setFontSize(Math.round(14 * u)).setText(e.c >= 2 ? `chaîne de ${e.c}` : '').setPosition(x1, y);
+      if (e.me) this.meRow = { y: y - 13 * u, h: 26 * u };
+    });
   }
 
   draw() {
@@ -108,6 +137,7 @@ export class Overlay {
     g.fillStyle(INK.night, 1).fillRect(-cw / 2 + 3 * u, -ch / 2 + 3 * u, cw, ch); // encre décalée sous l'étiquette
     g.fillStyle(0xffffff, 1).fillRect(-cw / 2, -ch / 2, cw, ch);
     g.lineStyle(2 * u, INK.night, 1).strokeRect(-cw / 2 + 7 * u, -ch / 2 + 7 * u, cw - 14 * u, ch - 14 * u); // filet d'étiquette
+    if (this.meRow) g.fillStyle(INK.yellow, 1).fillRect(-cw / 2 + 16 * u, this.meRow.y, cw - 32 * u, this.meRow.h); // ta partie, surlignée
     g.fillStyle(this.hover ? 0xff70c3 : INK.pink, 1).fillRect(b.x, b.y, b.w, b.h);
     g.lineStyle(2.5 * u, INK.night, 1).strokeRect(b.x + 3 * u, b.y + 2 * u, b.w, b.h); // contour mal calé, façon riso
   }

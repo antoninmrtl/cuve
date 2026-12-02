@@ -1,4 +1,4 @@
-// Point d'entrée : attend la police Bricolage Grotesque (locale), puis crée le jeu Phaser (chargé par lib/phaser.min.js).
+// Point d'entrée : attend les polices locales, puis crée le jeu Phaser (chargé par lib/phaser.min.js).
 import { PlayScene } from './scenes/PlayScene.js';
 import { DPR } from './platform/screen.js';
 
@@ -6,7 +6,7 @@ const parent = document.getElementById('game');
 const size = () => [Math.round(parent.clientWidth * DPR), Math.round(parent.clientHeight * DPR)];
 
 async function boot() {
-  try { await Promise.all([document.fonts.load('800 20px "Bricolage Grotesque"'), document.fonts.load('500 20px "Bricolage Grotesque"')]); } catch { /* police de secours */ }
+  try { await Promise.all([document.fonts.load('20px "Bagel Fat One"'), document.fonts.load('500 20px "Baloo 2"')]); } catch { /* police de secours */ }
   const [w, h] = size();
   const game = new Phaser.Game({
     type: Phaser.AUTO,

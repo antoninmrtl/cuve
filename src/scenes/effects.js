@@ -9,7 +9,7 @@ const STEP_MS = 75; // délai entre deux bulles d'une chaîne : on voit la chaî
 export function floatText(scene, x, y, text, { size = 22, color = INK.nightCss, rise = 50, dur = 850 } = {}) {
   const u = scene.L.u;
   const t = scene.add.text(x, y, text, {
-    fontFamily: FONT, fontSize: `${Math.round(size * u)}px`, fontStyle: '800', color,
+    fontFamily: FONT, fontSize: `${Math.round(size * u)}px`, fontStyle: 'normal', color,
     stroke: '#ffffff', strokeThickness: Math.round(5 * u),
   }).setOrigin(0.5).setDepth(20).setScale(0.5);
   scene.tweens.add({ targets: t, scale: 1, duration: 160, ease: 'Back.easeOut' });

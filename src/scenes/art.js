@@ -1,5 +1,6 @@
 // Direction artistique (voir DA.md) : affiche riso de lavoir. Palette, police, textures dessinées en code.
-export const FONT = '"Bricolage Grotesque", system-ui, sans-serif';
+export const FONT = '"Bagel Fat One", system-ui, sans-serif'; // chiffres et titres
+export const FONT_TEXT = '"Baloo 2", system-ui, sans-serif'; // phrases
 
 export const INK = {
   paper: 0xe4ecee, paperCss: '#E4ECEE',

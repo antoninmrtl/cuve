@@ -19,7 +19,7 @@ Jeu de jour, sur téléphone ou PC : fond clair (papier), pas de mode nuit par d
 | Eau | #BFDDEA | intérieur de la cuve |
 
 ## Typo
-Bricolage Grotesque, auto-hébergée (OFL) : 800 pour les chiffres et titres, 500 pour les phrases. Une seule famille, en minuscules/casse normale (pas de capitales d'étiquette).
+Bagel Fat One (grasse, rétro, choisie par Antonin) pour les chiffres et titres ; Baloo 2 (500) pour les phrases. Auto-hébergées (OFL). Casse normale, pas de capitales d'étiquette.
 
 ## Mise en page
 ```
@@ -44,5 +44,5 @@ Score à gauche, temps à droite, posés directement sur le carrelage (pas de pa
 - Bulles « brillantes » en dégradé radial (effet verre) → aplats d'encre + trame.
 - Texte en dégradé pour le titre (interdit par Impeccable) → double impression nuit + rose.
 - Pastilles arrondies semi-transparentes partout → texte posé sur le fond, barre droite.
-- Inter (police par défaut) → Bricolage Grotesque.
+- Inter (police par défaut) → Bagel Fat One + Baloo 2 (Bricolage Grotesque essayée puis refusée).
 - « CHAÎNE ×5 » en capitales → « Chaîne de 5 ».
