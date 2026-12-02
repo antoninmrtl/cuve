@@ -1,58 +1,69 @@
-// Interface : HUD (score, temps, record) et cartes « titre » / « fin de partie ».
-import { FONT, PALETTE, bubbleColor } from './art.js';
+// Interface : HUD posé sur le carrelage, et étiquette de lessive pour le titre / la fin de partie.
+import { FONT, INK } from './art.js';
 
-const text = (scene, weight = '800') =>
-  scene.add.text(0, 0, '', { fontFamily: FONT, fontStyle: weight, color: '#ffffff', align: 'center' });
+const text = (scene, weight = '800', color = INK.nightCss) =>
+  scene.add.text(0, 0, '', { fontFamily: FONT, fontStyle: weight, color, align: 'center' });
+
+/** Texte « double impression » : copie rose fluo décalée derrière l'encre nuit. */
+class RisoText {
+  constructor(scene, parent) {
+    this.back = text(scene, '800', INK.pinkCss).setOrigin(0.5);
+    this.front = text(scene).setOrigin(0.5);
+    parent.add([this.back, this.front]);
+  }
+  set(str, size, x, y, u) {
+    for (const t of [this.back, this.front]) t.setText(str).setFontSize(Math.round(size));
+    this.back.setPosition(x + 3 * u, y + 2 * u);
+    this.front.setPosition(x, y);
+  }
+  get targets() { return [this.back, this.front]; }
+}
 
 export class Hud {
   constructor(scene) {
     this.scene = scene;
     this.g = scene.add.graphics().setDepth(15);
-    this.score = text(scene).setOrigin(0, 0.5).setDepth(16);
-    this.time = text(scene).setOrigin(0.5, 0.5).setDepth(16);
-    this.best = text(scene, '600').setOrigin(0.5, 0.5).setDepth(16).setAlpha(0.85);
+    this.score = text(scene).setOrigin(0, 1).setDepth(16);
+    this.time = text(scene).setOrigin(1, 1).setDepth(16);
+    this.best = text(scene, '500').setOrigin(0, 0.5).setDepth(16);
   }
 
   layout(L) {
     this.L = L;
     const u = L.u;
-    this.score.setFontSize(Math.round(26 * u));
-    this.time.setFontSize(Math.round(22 * u));
-    this.best.setFontSize(Math.round(13 * u));
+    this.score.setFontSize(Math.round(40 * u));
+    this.time.setFontSize(Math.round(40 * u));
+    this.best.setFontSize(Math.round(14 * u));
   }
 
   update(score, secondsLeft, frac, best, hurry) {
     const { L, g } = this; const u = L.u;
-    const pillH = 44 * u, pillY = L.hudY + 6 * u, r = pillH / 2;
-    this.score.setText(String(score));
-    this.time.setText(`${secondsLeft}s`).setColor(hurry ? '#ffd23f' : '#ffffff');
-    this.best.setText(`record ${best}`);
-    const sw = Math.max(96 * u, this.score.width + 36 * u);
-    const tw = Math.max(76 * u, this.time.width + 32 * u);
+    const base = L.jarY - 30 * u; // ligne de pied des chiffres
+    this.score.setText(String(score)).setPosition(L.jarX + 2 * u, base);
+    this.time.setText(String(secondsLeft)).setColor(hurry ? INK.pinkCss : INK.nightCss).setPosition(L.jarX + L.jarW - 2 * u, base);
+    this.best.setText(`Record ${best}`).setPosition(L.jarX + this.score.width + 14 * u, base - 14 * u);
+    this.best.setVisible(this.best.x + this.best.width < this.time.x - this.time.width - 10 * u);
+    // barre de temps : un trait d'encre droit
+    const by = L.jarY - 22 * u, bh = 5 * u, bw = L.jarW;
     g.clear();
-    g.fillStyle(PALETTE.pill, 0.45).fillRoundedRect(L.jarX, pillY, sw, pillH, r);
-    g.fillStyle(PALETTE.pill, 0.45).fillRoundedRect(L.jarX + L.jarW - tw, pillY, tw, pillH, r);
-    this.score.setPosition(L.jarX + 18 * u, pillY + pillH / 2);
-    this.time.setPosition(L.jarX + L.jarW - tw / 2, pillY + pillH / 2);
-    const midX = (L.jarX + sw + L.jarX + L.jarW - tw) / 2;
-    this.best.setPosition(midX, pillY + pillH / 2).setVisible(L.jarW - sw - tw > this.best.width + 12 * u);
-    // barre de temps juste au-dessus du bocal
-    const by = L.jarY - 13 * u, bh = 6 * u;
-    g.fillStyle(0xffffff, 0.18).fillRoundedRect(L.jarX + 8 * u, by, L.jarW - 16 * u, bh, bh / 2);
-    if (frac > 0) g.fillStyle(bubbleColor(1 - frac), 1).fillRoundedRect(L.jarX + 8 * u, by, Math.max(bh, (L.jarW - 16 * u) * frac), bh, bh / 2);
+    g.fillStyle(INK.night, 0.15).fillRect(L.jarX, by, bw, bh);
+    g.fillStyle(hurry ? INK.pink : INK.night, 1).fillRect(L.jarX, by, bw * frac, bh);
   }
 
-  bump() { this.scene.tweens.add({ targets: this.score, scale: { from: 1.25, to: 1 }, duration: 200, ease: 'Back.easeOut' }); }
+  bump() { this.scene.tweens.add({ targets: this.score, scale: { from: 1.18, to: 1 }, duration: 180, ease: 'Back.easeOut' }); }
 }
 
 export class Overlay {
   constructor(scene) {
     this.scene = scene;
-    this.dim = scene.add.rectangle(0, 0, 10, 10, PALETTE.pill, 0.55).setOrigin(0).setDepth(30);
-    this.g = scene.add.graphics().setDepth(31);
-    this.title = text(scene).setOrigin(0.5).setDepth(32);
-    this.lines = text(scene, '600').setOrigin(0.5).setDepth(32).setLineSpacing(6);
-    this.btn = text(scene).setOrigin(0.5).setDepth(33);
+    this.dim = scene.add.rectangle(0, 0, 10, 10, INK.paper, 0.6).setOrigin(0).setDepth(30);
+    this.box = scene.add.container(0, 0).setDepth(31);
+    this.g = scene.add.graphics();
+    this.box.add(this.g);
+    this.title = new RisoText(scene, this.box);
+    this.lines = text(scene, '500').setOrigin(0.5).setLineSpacing(4);
+    this.btn = text(scene).setOrigin(0.5);
+    this.box.add([this.lines, this.btn]);
     this.hover = false;
   }
 
@@ -60,14 +71,18 @@ export class Overlay {
     this.content = { title, lines, button };
     this.setVisible(true);
     this.layout(this.L);
-    this.scene.tweens.add({ targets: [this.title], scale: { from: 0.6, to: 1 }, duration: 320, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: this.box, angle: { from: -7, to: -2 }, scale: { from: 0.85, to: 1 }, duration: 320, ease: 'Back.easeOut' });
   }
 
   hide() { this.setVisible(false); }
-  setVisible(v) { this.visible = v; [this.dim, this.g, this.title, this.lines, this.btn].forEach((o) => o.setVisible(v)); }
+  setVisible(v) { this.visible = v; this.dim.setVisible(v); this.box.setVisible(v); }
 
-  /** Vrai si (x, y) est sur le bouton (pour le survol à la souris). */
-  overButton(x, y) { const b = this.btnRect; return !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }
+  /** Vrai si (x, y) est sur le bouton (survol à la souris ; l'inclinaison de 2° est négligée). */
+  overButton(x, y) {
+    const b = this.btnRect; if (!b) return false;
+    const lx = x - this.box.x, ly = y - this.box.y;
+    return lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h;
+  }
 
   layout(L) {
     this.L = L;
@@ -75,34 +90,26 @@ export class Overlay {
     const u = L.u;
     const { title, lines, button } = this.content;
     this.dim.setSize(L.w, L.h);
-    const cw = Math.min(330 * u, L.w - 32 * u);
-    const ch = 290 * u;
-    const cx = L.w / 2, cy = L.jarY + L.jarH / 2;
-    const top = cy - ch / 2;
-    this.title.setFontSize(Math.round((title.length > 6 ? 54 : 64) * u)).setText(title).setPosition(cx, top + 70 * u);
-    this.title.setStroke(PALETTE.ink, Math.round(6 * u));
-    const ctx = this.title.context;
-    if (ctx) {
-      const grd = ctx.createLinearGradient(0, 0, 0, this.title.height);
-      grd.addColorStop(0.15, '#ffe27a'); grd.addColorStop(0.55, '#ff8fb8'); grd.addColorStop(0.95, '#b48cff');
-      this.title.setFill(grd);
-    }
-    this.lines.setFontSize(Math.round(16 * u)).setText(lines).setPosition(cx, top + 150 * u).setWordWrapWidth(cw - 40 * u);
-    const bw = Math.min(220 * u, cw - 60 * u), bh = 54 * u;
-    this.btnRect = { x: cx - bw / 2, y: top + ch - bh - 28 * u, w: bw, h: bh };
-    this.btn.setFontSize(Math.round(20 * u)).setText(button).setPosition(cx, this.btnRect.y + bh / 2);
+    this.cw = Math.min(300 * u, L.w - 48 * u);
+    this.ch = 270 * u;
+    this.box.setPosition(L.w / 2, L.jarY + L.jarH / 2).setAngle(-2);
+    const top = -this.ch / 2;
+    this.title.set(title, (title.length > 5 ? 56 : 68) * u, 0, top + 66 * u, u);
+    this.lines.setFontSize(Math.round(17 * u)).setText(lines).setPosition(0, top + 142 * u).setWordWrapWidth(this.cw - 40 * u);
+    const bw = Math.min(200 * u, this.cw - 60 * u), bh = 54 * u;
+    this.btnRect = { x: -bw / 2, y: this.ch / 2 - bh - 26 * u, w: bw, h: bh };
+    this.btn.setFontSize(Math.round(22 * u)).setText(button).setPosition(0, this.btnRect.y + bh / 2);
     this.draw();
   }
 
   draw() {
-    const { g, L } = this; const u = L.u; const b = this.btnRect;
-    const cw = Math.min(330 * u, L.w - 32 * u), ch = 290 * u;
-    const cx = L.w / 2, cy = L.jarY + L.jarH / 2;
+    const { g, L, cw, ch } = this; const u = L.u; const b = this.btnRect;
     g.clear();
-    g.fillStyle(0x1d1150, 0.94).fillRoundedRect(cx - cw / 2, cy - ch / 2, cw, ch, 28 * u);
-    g.lineStyle(2 * u, 0xffffff, 0.25).strokeRoundedRect(cx - cw / 2, cy - ch / 2, cw, ch, 28 * u);
-    g.fillStyle(0xb8235f, 1).fillRoundedRect(b.x, b.y + 4 * u, b.w, b.h, b.h / 2); // ombre du bouton
-    g.fillStyle(this.hover ? 0xff73b0 : PALETTE.pink, 1).fillRoundedRect(b.x, b.y, b.w, b.h, b.h / 2);
+    g.fillStyle(INK.night, 1).fillRect(-cw / 2 + 3 * u, -ch / 2 + 3 * u, cw, ch); // encre décalée sous l'étiquette
+    g.fillStyle(0xffffff, 1).fillRect(-cw / 2, -ch / 2, cw, ch);
+    g.lineStyle(2 * u, INK.night, 1).strokeRect(-cw / 2 + 7 * u, -ch / 2 + 7 * u, cw - 14 * u, ch - 14 * u); // filet d'étiquette
+    g.fillStyle(this.hover ? 0xff70c3 : INK.pink, 1).fillRect(b.x, b.y, b.w, b.h);
+    g.lineStyle(2.5 * u, INK.night, 1).strokeRect(b.x + 3 * u, b.y + 2 * u, b.w, b.h); // contour mal calé, façon riso
   }
 
   setHover(h) { if (h !== this.hover) { this.hover = h; this.draw(); } }

@@ -3,13 +3,13 @@ import { CONFIG } from '../core/config.js';
 import { createGame, step, tap, ripeness, bubbleValue, timeToTouch, bubbleAt } from '../core/rules.js';
 import { computeLayout, toScreen, toWorld } from './layout.js';
 import { playHarvest, playAccident } from './effects.js';
-import { makeTextures, makeJarTexture, bubbleColor, FONT, PALETTE } from './art.js';
+import { makeTextures, makeJarTexture, bubbleColor, FONT, INK } from './art.js';
 import { Hud, Overlay } from './ui.js';
 import { unlockAudio } from '../platform/audio.js';
 import { loadBest, saveBest } from '../platform/storage.js';
 
-const DANGER = 0.7;  // s avant éclatement : la bulle tremble et un anneau pulse
-const FIZZ = 22;     // petites bulles décoratives qui montent dans le liquide
+const DANGER = 0.7;  // s avant éclatement : la bulle tremble et un anneau pointillé tourne
+const FIZZ = 18;     // grains de mousse décoratifs qui montent dans l'eau
 
 export class PlayScene extends Phaser.Scene {
   constructor() { super('play'); }
@@ -25,7 +25,7 @@ export class PlayScene extends Phaser.Scene {
 
     makeTextures(this);
     this.jar = this.add.image(0, 0, '__DEFAULT').setOrigin(0).setDepth(0);
-    this.fizz = Array.from({ length: FIZZ }, () => this.add.image(0, 0, 'dot').setTint(PALETTE.fizz).setDepth(1));
+    this.fizz = Array.from({ length: FIZZ }, () => this.add.image(0, 0, 'dot').setDepth(1));
     this.fizz.forEach((f) => this.resetFizz(f, true));
     this.hud = new Hud(this);
     this.overlay = new Overlay(this);
@@ -35,7 +35,7 @@ export class PlayScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ENTER', () => this.onKey());
     this.scale.on('resize', () => this.relayout());
     this.relayout();
-    this.overlay.show('CUVE', 'Laisse gonfler les bulles.\nÉclate-les en chaîne.', 'Jouer');
+    this.overlay.show('Cuve', 'Laisse gonfler la mousse,\npuis fais-la éclater en chaîne.', 'Jouer');
     window.__cuve = this; // pour les tests automatiques
   }
 
@@ -51,7 +51,7 @@ export class PlayScene extends Phaser.Scene {
   resetFizz(f, anywhere = false) {
     f.fx = Math.random(); f.fy = anywhere ? Math.random() : 1.02;
     f.speed = 0.03 + Math.random() * 0.05; f.size = 2 + Math.random() * 3;
-    f.setAlpha(0.15 + Math.random() * 0.25);
+    f.setAlpha(0.5 + Math.random() * 0.4);
   }
 
   start() {
@@ -128,9 +128,10 @@ export class PlayScene extends Phaser.Scene {
       const u = this.L.u;
       v = {
         body: this.add.image(0, 0, 'bubble').setDepth(3),
+        outline: this.add.image(0, 0, 'outline').setDepth(4).setTint(INK.night),
         shine: this.add.image(0, 0, 'shine').setDepth(4),
-        ring: this.add.image(0, 0, 'ring').setDepth(5).setVisible(false),
-        label: this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '800', color: '#ffffff', stroke: PALETTE.ink, strokeThickness: Math.round(4 * u) }).setOrigin(0.5).setDepth(6),
+        ring: this.add.image(0, 0, 'dashed').setDepth(5).setTint(INK.night).setVisible(false),
+        label: this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '800', color: '#ffffff' }).setOrigin(0.5).setDepth(6),
         born: this.time.now,
       };
       this.views.set(b.id, v);
@@ -156,17 +157,18 @@ export class PlayScene extends Phaser.Scene {
       const col = bubbleColor(k);
       v.body.setPosition(s.x, s.y).setDisplaySize(2 * r, 2 * r).setTint(col);
       v.shine.setPosition(s.x, s.y).setDisplaySize(2 * r, 2 * r);
+      v.outline.setPosition(s.x + 2 * L.u, s.y + 1.5 * L.u).setDisplaySize(2 * r, 2 * r); // décalage d'impression
       v.ring.setVisible(d > 0);
       if (d > 0) {
         const pulse = 1.12 + 0.08 * Math.sin(now * 0.025);
-        v.ring.setPosition(s.x, s.y).setDisplaySize(2 * r * pulse, 2 * r * pulse).setAlpha(0.35 + 0.6 * d);
+        v.ring.setPosition(s.x, s.y).setDisplaySize(2 * r * pulse, 2 * r * pulse).setAlpha(0.4 + 0.6 * d).setAngle(now * 0.12);
       }
       const showLabel = r >= 15 * L.u;
       v.label.setVisible(showLabel);
-      if (showLabel) v.label.setText(String(bubbleValue(g, b))).setPosition(s.x, s.y + r * 0.08).setFontSize(Math.round(Math.min(24 * L.u, r * 0.62)));
+      if (showLabel) v.label.setText(String(bubbleValue(g, b))).setColor(k > 0.5 && k < 0.84 ? INK.nightCss : '#ffffff').setPosition(s.x, s.y + r * 0.08).setFontSize(Math.round(Math.min(24 * L.u, r * 0.62)));
     }
     for (const [id, v] of this.views) {
-      if (!seen.has(id)) { v.body.destroy(); v.shine.destroy(); v.ring.destroy(); v.label.destroy(); this.views.delete(id); }
+      if (!seen.has(id)) { v.body.destroy(); v.outline.destroy(); v.shine.destroy(); v.ring.destroy(); v.label.destroy(); this.views.delete(id); }
     }
   }
 }
