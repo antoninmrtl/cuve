@@ -60,6 +60,15 @@ export function makeTextures(scene) {
     c.strokeStyle = '#ffffff'; c.lineWidth = 6; c.setLineDash([11, 8]);
     c.beginPath(); c.arc(s / 2, s / 2, s / 2 - 4, 0, Math.PI * 2); c.stroke();
   });
+  canvasTex(scene, 'soap', 256, 176, (c, w, h) => { // pain de savon dur : blanc, lettres gravées en creux
+    c.fillStyle = '#ffffff'; c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 54); c.fill();
+    c.strokeStyle = 'rgba(31,59,115,0.35)'; c.lineWidth = 7; c.beginPath(); c.roundRect(30, 28, w - 60, h - 56, 34); c.stroke();
+    c.fillStyle = 'rgba(31,59,115,0.35)';
+    for (const x of [0.36, 0.5, 0.64]) { c.beginPath(); c.arc(w * x, h / 2, 9, 0, Math.PI * 2); c.fill(); }
+  });
+  canvasTex(scene, 'soapline', 256, 176, (c, w, h) => {
+    c.strokeStyle = '#ffffff'; c.lineWidth = 8; c.beginPath(); c.roundRect(6, 6, w - 12, h - 12, 52); c.stroke();
+  });
   canvasTex(scene, 'dot', 32, 32, (c, s) => {
     c.fillStyle = '#ffffff'; c.beginPath(); c.arc(s / 2, s / 2, s / 2 - 1, 0, Math.PI * 2); c.fill();
   });

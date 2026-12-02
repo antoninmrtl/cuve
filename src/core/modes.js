@@ -17,7 +17,23 @@ export const MODES = [
     desc: '10 taps pour le plus gros score.',
     cfg: { TAPS: 10, DURATION: 90 },
   },
+  {
+    id: 'defi', name: 'Défi du jour', daily: true,
+    desc: 'La même cuve pour tout le monde aujourd\'hui.',
+    cfg: {},
+  },
 ];
+
+/** Graine du défi : la date locale (AAAA-MM-JJ) transformée en nombre. */
+export function todayKey(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+export function seedOf(key) {
+  let h = 2166136261;
+  for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
 
 export const modeById = (id) => MODES.find((m) => m.id === id) || MODES[0];
 export const modeConfig = (mode) => ({ ...CONFIG, ...mode.cfg });

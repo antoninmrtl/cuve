@@ -1,13 +1,14 @@
 // Scène de jeu : bulles, bocal, boucle de 60 s. Les règles vivent dans src/core, l'interface dans ui.js.
 import { CONFIG } from '../core/config.js';
-import { createGame, step, tap, ripeness, bubbleValue, timeToTouch, bubbleAt } from '../core/rules.js';
+import { createGame, makeRng, step, tap, ripeness, bubbleValue, timeToTouch, bubbleAt } from '../core/rules.js';
 import { computeLayout, toScreen, toWorld } from './layout.js';
-import { playHarvest, playAccident, playMiss } from './effects.js';
+import { playHarvest, playAccident, playMiss, playClear } from './effects.js';
 import { makeTextures, makeJarTexture, bubbleColor, FONT, FONT_TEXT, INK } from './art.js';
 import { Hud, Overlay } from './ui.js';
 import { unlockAudio } from '../platform/audio.js';
-import { loadBest, loadScores, addScore, loadMode, saveMode } from '../platform/storage.js';
-import { MODES, modeById, modeConfig } from '../core/modes.js';
+import { loadBest, loadScores, addScore, loadMode, saveMode, loadDaily, addDaily, streak } from '../platform/storage.js';
+import { t, modeName, modeDesc, shortDate, getLang, setLang } from '../platform/i18n.js';
+import { MODES, modeById, modeConfig, todayKey, seedOf } from '../core/modes.js';
 
 const DANGER = 0.7;  // s avant éclatement : la bulle tremble et un anneau pointillé tourne
 const FIZZ = 18;     // grains de mousse décoratifs qui montent dans l'eau
@@ -30,7 +31,7 @@ export class PlayScene extends Phaser.Scene {
     this.fizz = Array.from({ length: FIZZ }, () => this.add.image(0, 0, 'dot').setDepth(1));
     this.fizz.forEach((f) => this.resetFizz(f, true));
     this.hud = new Hud(this);
-    this.hint = this.add.text(0, 0, 'Touche les grosses bulles.\nSi deux bulles se touchent, elles sont perdues.', { fontFamily: FONT_TEXT, fontStyle: '500', color: INK.nightCss, align: 'center' })
+    this.hint = this.add.text(0, 0, t('hint'), { fontFamily: FONT_TEXT, fontStyle: '500', color: INK.nightCss, align: 'center' })
       .setOrigin(0.5).setDepth(2).setAlpha(0);
     this.overlay = new Overlay(this);
 
@@ -63,11 +64,25 @@ export class PlayScene extends Phaser.Scene {
   /** Écran d'accueil du mode choisi : onglets de modes, règle du mode, ses meilleurs scores. */
   showTitle() {
     this.mode = 'title';
+    if (this.gm.daily) {
+      const today = todayKey(), days = loadDaily(), n = streak(days, today);
+      this.best = days[today]?.s || 0;
+      const lines = `${modeDesc(this.gm)}\n${n ? t('streak', n) : t('streakNone')}`;
+      return this.overlay.show('Cuve', lines, t('play'), this.dailyTable(days, today), this.tabs(), t('recent'));
+    }
     this.best = loadBest(this.gm.id);
-    this.overlay.show('Cuve', this.gm.desc, 'Jouer', this.table(loadScores(this.gm.id)), this.tabs());
+    this.overlay.show('Cuve', modeDesc(this.gm), t('play'), this.table(loadScores(this.gm.id)), this.tabs());
   }
 
-  tabs() { return { names: MODES.map((m) => m.name), selected: MODES.indexOf(this.gm) }; }
+  tabs() {
+    const daily = MODES.find((m) => m.daily);
+    return { names: MODES.filter((m) => !m.daily).map(modeName), extra: daily && modeName(daily), selected: MODES.indexOf(this.gm), lang: t('other') };
+  }
+
+  /** Défi : les 5 derniers jours joués (date, score) à la place du top 5. */
+  dailyTable(days, today) {
+    return Object.keys(days).sort().reverse().slice(0, 5).map((k) => ({ rank: k === today ? t('today') : shortDate(k), s: days[k].s, c: days[k].c, me: k === today }));
+  }
 
   selectMode(i) {
     const m = MODES[(i + MODES.length) % MODES.length];
@@ -78,10 +93,18 @@ export class PlayScene extends Phaser.Scene {
     this.showTitle();
   }
 
+  /** Bascule français / anglais et redessine l'écran courant. */
+  toggleLang() {
+    setLang(getLang() === 'fr' ? 'en' : 'fr');
+    this.hint.setText(t('hint'));
+    this.showTitle(); // l'écran se redessine dans la nouvelle langue (la partie est déjà enregistrée)
+  }
+
   shiftMode(d) { if (this.mode === 'title' || this.mode === 'over') this.selectMode(MODES.indexOf(this.gm) + d); }
 
   start() {
-    this.g = createGame(Math.random, modeConfig(this.gm));
+    const rng = this.gm.daily ? makeRng(seedOf(todayKey())) : Math.random; // défi : même cuve pour tous ce jour-là
+    this.g = createGame(rng, modeConfig(this.gm));
     this.shownScore = 0;
     this.mode = 'play';
     this.overlay.hide();
@@ -95,12 +118,20 @@ export class PlayScene extends Phaser.Scene {
   finish() {
     this.mode = 'over';
     const s = this.g.score;
+    if (this.gm.daily) {
+      const today = todayKey();
+      const { days, improved } = addDaily(today, s, this.g.bestChain);
+      this.best = days[today]?.s || 0;
+      this.canRestartAt = this.time.now + 600;
+      const n = streak(days, today);
+      const place = improved ? t('dayBest') : t('dayYour', this.best);
+      return this.overlay.show(String(s), `${place}\n${t('streak', n)}`, t('again'), this.dailyTable(days, today), this.tabs(), t('recent'));
+    }
     const { list, rank, id } = addScore(this.gm.id, s, this.g.bestChain);
     this.best = list[0]?.s || 0;
     this.canRestartAt = this.time.now + 600;
-    const place = rank === 1 ? 'Nouveau record !' : rank ? `${rank}e meilleur score` : 'Hors du top 10';
-    this.overlay.show(String(s), `${place}
-Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), this.tabs());
+    const place = rank === 1 ? t('newRecord') : rank ? t('rank', rank) : t('outOfTop');
+    this.overlay.show(String(s), `${place}\n${t('longest', this.g.bestChain)}`, t('again'), this.table(list, id), this.tabs());
   }
 
   onKey() {
@@ -111,15 +142,16 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
   onPointer(p) {
     unlockAudio();
     if (this.mode === 'title' || this.mode === 'over') {
-      const t = this.overlay.tabAt(p.x, p.y);
-      if (t >= 0) return this.selectMode(t);
+      if (this.overlay.langAt(p.x, p.y)) return this.toggleLang();
+      const tab = this.overlay.tabAt(p.x, p.y);
+      if (tab >= 0) return this.selectMode(tab);
       return this.onKey();
     }
     if (this.mode !== 'play') return;
     const w = toWorld(this.L, p.x, p.y);
     const ev = tap(this.g, w.x, w.y);
     if (!ev) return playMiss(this, p.x, p.y);
-    playHarvest(this, this.L, this.g, ev);
+    if (ev.type === 'clear') playClear(this, this.L, ev); else playHarvest(this, this.L, this.g, ev);
     this.hud.bump();
     if (ev.gain >= 0.1) this.hud.gain(ev.gain);
     if (this.g.over) { this.mode = 'ending'; this.time.delayedCall(1100, () => this.finish()); } // laisser la chaîne finir
@@ -130,7 +162,7 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
     const g = this.g, cfg = g.cfg;
     if (Number.isFinite(g.tapsLeft)) { // Dix coups : le texte compte les taps, la barre montre les 90 s
       const left = Math.max(0, g.timeLeft);
-      return { text: `${g.tapsLeft} coups`, frac: left / cfg.DURATION, hurry: g.tapsLeft <= 2 || left <= 10 };
+      return { text: t('taps', g.tapsLeft), frac: left / cfg.DURATION, hurry: g.tapsLeft <= 2 || left <= 10 };
     }
     const left = Math.max(0, g.timeLeft);
     const full = cfg.TIME_START ? 30 : cfg.DURATION; // Sursis : barre pleine à 30 s
@@ -138,7 +170,8 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
   }
 
   update(_, deltaMs) {
-    const dt = Math.min(deltaMs / 1000, 0.05);
+    const slow = this.time.now < (this.slowUntil || 0) ? 0.25 : 1; // ralenti des grosses chaînes
+    const dt = Math.min(deltaMs / 1000, 0.05) * slow;
     if (this.mode === 'play') {
       for (const ev of step(this.g, dt)) {
         if (ev.type === 'accident') playAccident(this, this.L, ev);
@@ -163,7 +196,7 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
     let id = 0, onBtn = false;
     if (p && !p.wasTouch) {
       if (this.mode === 'play') { const w = toWorld(this.L, p.x, p.y); id = bubbleAt(this.g, w.x, w.y)?.id || 0; }
-      else onBtn = this.overlay.overButton(p.x, p.y) || this.overlay.tabAt(p.x, p.y) >= 0;
+      else onBtn = this.overlay.overButton(p.x, p.y) || this.overlay.tabAt(p.x, p.y) >= 0 || this.overlay.langAt(p.x, p.y);
     }
     this.hoverId = id;
     this.overlay.setHover(onBtn);
@@ -184,8 +217,8 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
     if (!v) {
       const u = this.L.u;
       v = {
-        body: this.add.image(0, 0, 'bubble').setDepth(3),
-        outline: this.add.image(0, 0, 'outline').setDepth(4).setTint(INK.night),
+        body: this.add.image(0, 0, b.hard ? 'soap' : 'bubble').setDepth(3),
+        outline: this.add.image(0, 0, b.hard ? 'soapline' : 'outline').setDepth(4).setTint(INK.night),
         shine: this.add.image(0, 0, 'shine').setDepth(4),
         ring: this.add.image(0, 0, 'dashed').setDepth(5).setTint(INK.night).setVisible(false),
         label: this.add.text(0, 0, '', { fontFamily: FONT, color: '#ffffff' }).setOrigin(0.5).setDepth(6),
@@ -204,7 +237,7 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
       seen.add(b.id);
       const v = this.view(b);
       const k = ripeness(g, b);
-      const danger = this.mode === 'play' ? timeToTouch(g, b) : 9;
+      const danger = this.mode === 'play' && !b.hard ? timeToTouch(g, b) : 9;
       const d = danger < DANGER ? 1 - danger / DANGER : 0;
       const shake = d * 1.8 * L.scale;
       const s = toScreen(L, b.x + Math.sin(now * 0.047 + b.id) * shake, b.y + Math.cos(now * 0.053 + b.id) * shake);
@@ -212,6 +245,13 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
       const pop = appear < 1 ? Phaser.Math.Easing.Back.Out(appear) : 1;
       const r = b.r * L.scale * pop * (b.id === this.hoverId ? 1.07 : 1);
       const col = bubbleColor(k);
+      if (b.hard) { // savon dur : un pain un peu penché, sans valeur ni reflet
+        const ang = ((b.id * 37) % 30) - 15;
+        v.body.setPosition(s.x, s.y).setDisplaySize(2.3 * r, 1.6 * r).setAngle(ang);
+        v.outline.setPosition(s.x + 2 * L.u, s.y + 1.5 * L.u).setDisplaySize(2.3 * r, 1.6 * r).setAngle(ang);
+        v.shine.setVisible(false); v.ring.setVisible(false); v.label.setVisible(false);
+        continue;
+      }
       v.body.setPosition(s.x, s.y).setDisplaySize(2 * r, 2 * r).setTint(col);
       v.shine.setPosition(s.x, s.y).setDisplaySize(2 * r, 2 * r);
       v.outline.setPosition(s.x + 2 * L.u, s.y + 1.5 * L.u).setDisplaySize(2 * r, 2 * r); // décalage d'impression

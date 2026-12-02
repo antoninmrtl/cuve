@@ -46,14 +46,15 @@ export function chainFrom(g, start) {
     const { b, depth } = out[i];
     const reach = g.cfg.REACH_K * b.r;
     for (const o of g.bubbles) {
-      if (!seen.has(o.id) && gap(b, o) <= reach) { seen.add(o.id); out.push({ b: o, depth: depth + 1 }); }
+      // le savon dur bloque la chaîne
+      if (!o.hard && !seen.has(o.id) && gap(b, o) <= reach) { seen.add(o.id); out.push({ b: o, depth: depth + 1 }); }
     }
   }
   return out;
 }
 
 /** Points que rapporterait un tap sur `b` (sans rien changer). */
-export const previewTap = (g, b) => chainPoints(g, chainFrom(g, b).map((c) => bubbleValue(g, c.b)));
+export const previewTap = (g, b) => b.hard ? 0 : chainPoints(g, chainFrom(g, b).map((c) => bubbleValue(g, c.b)));
 
 export function bubbleAt(g, x, y) {
   let best = null, bestD = Infinity;
@@ -79,7 +80,7 @@ export function tap(g, x, y) {
   if (g.over) return null;
   const b = bubbleAt(g, x, y);
   if (!b) return null;
-  const ev = burst(g, b, true);
+  const ev = b.hard ? clearHard(g, b) : burst(g, b, true);
   if (g.cfg.TIME_GAIN) { // Sursis : la récolte rachète du temps
     ev.gain = Math.min(g.cfg.GAIN_MAX, ev.points * g.cfg.TIME_GAIN);
     g.timeLeft += ev.gain;
@@ -88,12 +89,23 @@ export function tap(g, x, y) {
   return ev;
 }
 
+/** Tap sur un savon dur : il disparaît, sans points. */
+function clearHard(g, b) {
+  g.bubbles = g.bubbles.filter((o) => o !== b);
+  return { type: 'clear', chain: [{ b, depth: 0 }], points: 0 };
+}
+
 function trySpawn(g) {
   const { cfg, rng } = g;
   for (let k = 0; k < 24; k++) {
     const b = { id: g.nextId, r: cfg.R0, x: cfg.R0 + rng() * (cfg.JAR_W - 2 * cfg.R0), y: cfg.R0 + rng() * (cfg.JAR_H - 2 * cfg.R0) };
     if (g.bubbles.every((o) => gap(b, o) >= cfg.SPAWN_GAP)) {
       b.grow = cfg.GROW_MIN + rng() * (cfg.GROW_MAX - cfg.GROW_MIN);
+      const hards = g.bubbles.filter((o) => o.hard).length;
+      if (cfg.HARD_CHANCE && hards < cfg.HARD_MAX && rng() < cfg.HARD_CHANCE) {
+        const r = cfg.HARD_R;
+        if (g.bubbles.every((o) => gap({ ...b, r }, o) >= cfg.SPAWN_GAP)) { b.hard = true; b.grow = 0; b.r = r; }
+      }
       g.nextId++;
       g.bubbles.push(b);
       return b;
@@ -125,11 +137,11 @@ export function step(g, dt) {
   }
   // une bulle trop grosse, ou deux bulles qui se touchent : éclatement en chaîne, sans points
   for (let guard = 0; guard < 50; guard++) {
-    let culprit = g.bubbles.find((b) => b.r >= cfg.R_MAX);
+    let culprit = g.bubbles.find((b) => !b.hard && b.r >= cfg.R_MAX);
     if (!culprit) {
       outer: for (let i = 0; i < g.bubbles.length; i++)
         for (let j = i + 1; j < g.bubbles.length; j++)
-          if (gap(g.bubbles[i], g.bubbles[j]) <= 0) { culprit = g.bubbles[i]; break outer; }
+          if (gap(g.bubbles[i], g.bubbles[j]) <= 0) { culprit = g.bubbles[i].hard ? g.bubbles[j] : g.bubbles[i]; break outer; }
     }
     if (!culprit) break;
     ev.push(burst(g, culprit, false));

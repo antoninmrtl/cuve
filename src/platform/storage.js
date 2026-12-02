@@ -30,3 +30,31 @@ export function addScore(mode, s, c) {
 let lastMode = 'classique';
 export function loadMode() { try { return localStorage.getItem('cuve.mode') || lastMode; } catch { return lastMode; } }
 export function saveMode(id) { lastMode = id; try { localStorage.setItem('cuve.mode', id); } catch { /* ignoré */ } }
+
+// Défi du jour : meilleur score de chaque jour { 'AAAA-MM-JJ': { s, c } }
+function readDaily() { try { return JSON.parse(localStorage.getItem('cuve.defi') || '{}') || {}; } catch { return memory.defi || {}; } }
+
+export const loadDaily = () => readDaily();
+
+/** Enregistre la partie du jour ; renvoie { days, improved } (improved = meilleur score du jour battu). */
+export function addDaily(day, s, c) {
+  const days = readDaily();
+  const improved = s > 0 && s > (days[day]?.s || 0);
+  if (improved) days[day] = { s, c };
+  memory.defi = days;
+  try { localStorage.setItem('cuve.defi', JSON.stringify(days)); } catch { /* ignoré */ }
+  return { days, improved };
+}
+
+/** Nombre de jours d'affilée joués, en finissant aujourd'hui (ou hier si pas encore joué aujourd'hui). */
+export function streak(days, today) {
+  const d = new Date(today + 'T12:00:00');
+  if (!days[today]) d.setDate(d.getDate() - 1);
+  let n = 0;
+  for (;;) {
+    const p = (x) => String(x).padStart(2, '0');
+    const k = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    if (!days[k]) return n;
+    n++; d.setDate(d.getDate() - 1);
+  }
+}

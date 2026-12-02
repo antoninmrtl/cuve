@@ -3,6 +3,7 @@ import { popNote, accidentSound, chainChord, missSound } from '../platform/audio
 import { toScreen } from './layout.js';
 import { ripeness } from '../core/rules.js';
 import { FONT, INK, bubbleColor } from './art.js';
+import { t } from '../platform/i18n.js';
 
 const STEP_MS = 75; // délai entre deux bulles d'une chaîne : on voit la chaîne courir
 
@@ -36,6 +37,13 @@ export function playMiss(scene, x, y) {
   missSound();
 }
 
+/** Savon dur retiré : un nuage de mousse blanche, un petit son, pas de points. */
+export function playClear(scene, L, ev) {
+  const b = ev.chain[0].b; const s = toScreen(L, b.x, b.y);
+  burstAt(scene, s.x, s.y, b.r * L.scale, 0xffffff, 6);
+  missSound();
+}
+
 /** Récolte : chaque bulle éclate à son tour, une note plus haute à chaque maillon. */
 export function playHarvest(scene, L, g, ev) {
   const n = ev.chain.length;
@@ -50,12 +58,26 @@ export function playHarvest(scene, L, g, ev) {
   const s0 = toScreen(L, ev.chain[0].b.x, ev.chain[0].b.y);
   scene.time.delayedCall((n - 1) * STEP_MS + 60, () => {
     floatText(scene, s0.x, s0.y, `+${ev.points}`, { size: 20 + Math.min(24, n * 3) });
-    if (n >= 3) {
-      floatText(scene, L.w / 2, L.jarY + L.jarH * 0.2, `Chaîne de ${n}`, { size: 30 + Math.min(18, n * 2), color: INK.pinkCss, rise: 30, dur: 1200 });
-      chainChord(n);
-    }
+    if (n >= 6) stamp(scene, L, n);
+    else if (n >= 3) floatText(scene, L.w / 2, L.jarY + L.jarH * 0.2, t('bigChain', n), { size: 30 + Math.min(18, n * 2), color: INK.pinkCss, rise: 30, dur: 1200 });
+    if (n >= 3) chainChord(n);
     if (n >= 2) scene.cameras.main.shake(110 + 25 * n, Math.min(0.012, 0.0025 * n));
   });
+}
+
+/** Grosse chaîne (6+) : un cachet imprimé en deux encres qui tombe sur la cuve, et un court ralenti. */
+function stamp(scene, L, n) {
+  const u = L.u, x = L.w / 2, y = L.jarY + L.jarH * 0.3, ang = -8 + Math.random() * 6;
+  const style = { fontFamily: FONT, fontSize: `${Math.round(Math.min(58, 40 + n * 2) * u)}px`, align: 'center' };
+  const back = scene.add.text(x + 4 * u, y + 3 * u, `Chaîne
+de ${n}`, { ...style, color: INK.nightCss }).setOrigin(0.5).setDepth(21).setAngle(ang);
+  const front = scene.add.text(x, y, `Chaîne
+de ${n}`, { ...style, color: INK.pinkCss }).setOrigin(0.5).setDepth(22).setAngle(ang);
+  const both = [back, front];
+  both.forEach((t) => t.setScale(2.2).setAlpha(0));
+  scene.tweens.add({ targets: both, scale: 1, alpha: 1, duration: 170, ease: 'Quad.easeIn', onComplete: () => scene.cameras.main.shake(140, 0.01) });
+  scene.tweens.add({ targets: both, alpha: 0, delay: 1100, duration: 350, onComplete: () => both.forEach((t) => t.destroy()) });
+  scene.slowUntil = scene.time.now + 160; // ralenti du jeu pendant que le cachet tombe
 }
 
 /** Accident : les bulles éclatent seules, en gris, son sourd, rien ne rapporte. */
@@ -66,6 +88,6 @@ export function playAccident(scene, L, ev) {
   });
   accidentSound();
   const s0 = toScreen(L, ev.chain[0].b.x, ev.chain[0].b.y);
-  floatText(scene, s0.x, s0.y, ev.chain.length > 1 ? `perdu ×${ev.chain.length}` : 'perdu', { size: 17, color: INK.lostCss, rise: 30 });
+  floatText(scene, s0.x, s0.y, ev.chain.length > 1 ? t('lostN', ev.chain.length) : t('lost'), { size: 17, color: INK.lostCss, rise: 30 });
   scene.cameras.main.shake(90, 0.003);
 }
