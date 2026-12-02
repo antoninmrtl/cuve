@@ -46,7 +46,7 @@ JETER SI :
 RÉGLER SI : une seule valeur gêne (trop rapide, chaînes trop courtes) → changer une ligne de `src/core/config.js`.
 
 ## Résultat
-RÉSULTAT : (à remplir après les parties d'Antonin)
+RÉSULTAT : 2026-12-02 GARDER. De vrais joueurs (amis d'Antonin, sans explication, v0.15) comprennent le jeu. Avant : 3 testeurs IA naïfs à 6/10, corrigés (tuto, aide, tap plus large, noms de modes). Suite : prototype 2 (PHARE) en semaine 2, CUVE revient en semaine 5 pour la soumission CrazyGames.
 
 ## Vérifications faites (2026-12-02)
 - Partie complète pilotée par script dans l'aperçu : démarrage, récolte (+13), éclatements seuls, fin à 60 s, record, rejouer. Aucune erreur console, aucune requête hors du jeu.
