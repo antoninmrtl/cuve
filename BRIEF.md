@@ -52,3 +52,9 @@ RÉSULTAT : (à remplir après les parties d'Antonin)
 - Partie complète pilotée par script dans l'aperçu : démarrage, récolte (+13), éclatements seuls, fin à 60 s, record, rejouer. Aucune erreur console, aucune requête hors du jeu.
 - Mise en page vérifiée à 320×640, 390×844 et 1280×720 : rien ne sort de l'écran.
 - Smoke test Playwright non lancé : Playwright n'est pas installé dans ce projet.
+
+## Plus tard : classement des meilleurs joueurs (demandé par Antonin le 2026-12-02)
+- Le tableau actuel est local (par appareil). Un classement entre joueurs demande un service en ligne.
+- Piste 1, la plus simple : les classements de CrazyGames (SDK `leaderboard`, envoi depuis le jeu ; une seule table par jeu, réservé aux jeux qu'ils invitent). Docs : https://docs.crazygames.com/sdk/leaderboards/
+- Piste 2 : le futur serveur d'Antonin (anti-triche à prévoir : vérifier les scores côté serveur). Interdit tant que le jeu est en test sur les portails (aucune requête externe).
+- Prévoir une table par mode, ou seulement Classique si le portail n'en autorise qu'une.

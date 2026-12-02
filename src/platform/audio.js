@@ -44,6 +44,11 @@ export function popNote(step, size = 0.5) {
 }
 
 /** Éclatement raté : bruit sourd et descendant. */
+/** Tap dans le vide : petit « tic » discret. */
+export function missSound() {
+  blip(320, { type: 'sine', vol: 0.06, dur: 0.06, bend: 0.8 });
+}
+
 export function accidentSound() {
   blip(180, { type: 'triangle', vol: 0.3, dur: 0.25, bend: 0.4 });
 }

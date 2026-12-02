@@ -1,5 +1,5 @@
 // Sensations : éclatements colorés, secousses, textes flottants, sons. Ne touche jamais aux règles.
-import { popNote, accidentSound, chainChord } from '../platform/audio.js';
+import { popNote, accidentSound, chainChord, missSound } from '../platform/audio.js';
 import { toScreen } from './layout.js';
 import { ripeness } from '../core/rules.js';
 import { FONT, INK, bubbleColor } from './art.js';
@@ -26,6 +26,14 @@ function burstAt(scene, x, y, r, color, sparks = 8) {
     const p = scene.add.image(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5, 'dot').setTint(color).setDisplaySize(sz, sz).setDepth(11);
     scene.tweens.add({ targets: p, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d + r * 0.3, alpha: 0, scale: p.scale * 0.3, duration: 380 + Math.random() * 200, ease: 'Quad.easeOut', onComplete: () => p.destroy() });
   }
+}
+
+/** Tap dans le vide : un petit cercle d'encre qui s'efface, pour montrer que le tap a été vu. */
+export function playMiss(scene, x, y) {
+  const d = 26 * scene.L.u;
+  const ring = scene.add.image(x, y, 'outline').setTint(INK.night).setDisplaySize(d, d).setAlpha(0.5).setDepth(12);
+  scene.tweens.add({ targets: ring, scale: ring.scale * 0.4, alpha: 0, duration: 220, ease: 'Quad.easeIn', onComplete: () => ring.destroy() });
+  missSound();
 }
 
 /** Récolte : chaque bulle éclate à son tour, une note plus haute à chaque maillon. */

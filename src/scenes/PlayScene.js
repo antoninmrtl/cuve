@@ -2,8 +2,8 @@
 import { CONFIG } from '../core/config.js';
 import { createGame, step, tap, ripeness, bubbleValue, timeToTouch, bubbleAt } from '../core/rules.js';
 import { computeLayout, toScreen, toWorld } from './layout.js';
-import { playHarvest, playAccident } from './effects.js';
-import { makeTextures, makeJarTexture, bubbleColor, FONT, INK } from './art.js';
+import { playHarvest, playAccident, playMiss } from './effects.js';
+import { makeTextures, makeJarTexture, bubbleColor, FONT, FONT_TEXT, INK } from './art.js';
 import { Hud, Overlay } from './ui.js';
 import { unlockAudio } from '../platform/audio.js';
 import { loadBest, loadScores, addScore, loadMode, saveMode } from '../platform/storage.js';
@@ -30,6 +30,8 @@ export class PlayScene extends Phaser.Scene {
     this.fizz = Array.from({ length: FIZZ }, () => this.add.image(0, 0, 'dot').setDepth(1));
     this.fizz.forEach((f) => this.resetFizz(f, true));
     this.hud = new Hud(this);
+    this.hint = this.add.text(0, 0, 'Touche les grosses bulles.\nSi deux bulles se touchent, elles sont perdues.', { fontFamily: FONT_TEXT, fontStyle: '500', color: INK.nightCss, align: 'center' })
+      .setOrigin(0.5).setDepth(2).setAlpha(0);
     this.overlay = new Overlay(this);
 
     this.input.on('pointerdown', (p) => this.onPointer(p));
@@ -116,7 +118,7 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
     if (this.mode !== 'play') return;
     const w = toWorld(this.L, p.x, p.y);
     const ev = tap(this.g, w.x, w.y);
-    if (!ev) return;
+    if (!ev) return playMiss(this, p.x, p.y);
     playHarvest(this, this.L, this.g, ev);
     this.hud.bump();
     if (ev.gain >= 0.1) this.hud.gain(ev.gain);
@@ -126,9 +128,12 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
   /** Ce que le HUD affiche à droite selon le mode : secondes ou coups restants. */
   hudRight() {
     const g = this.g, cfg = g.cfg;
-    if (Number.isFinite(g.tapsLeft)) return { text: `${g.tapsLeft} coups`, frac: g.tapsLeft / cfg.TAPS, hurry: g.tapsLeft <= 2 };
+    if (Number.isFinite(g.tapsLeft)) { // Dix coups : le texte compte les taps, la barre montre les 90 s
+      const left = Math.max(0, g.timeLeft);
+      return { text: `${g.tapsLeft} coups`, frac: left / cfg.DURATION, hurry: g.tapsLeft <= 2 || left <= 10 };
+    }
     const left = Math.max(0, g.timeLeft);
-    const full = cfg.TIME_START ? 20 : cfg.DURATION;
+    const full = cfg.TIME_START ? 30 : cfg.DURATION; // Sursis : barre pleine à 30 s
     return { text: String(Math.ceil(left)), frac: Math.min(1, left / full), hurry: left <= (cfg.TIME_START ? 5 : 10) };
   }
 
@@ -143,6 +148,9 @@ Plus longue chaîne : ${this.g.bestChain}`, 'Rejouer', this.table(list, id), thi
     this.updateHover();
     this.drawFizz(dt);
     this.drawBubbles();
+    const showHint = this.mode === 'play' && this.g.score === 0 && this.g.t < 8;
+    this.hint.setAlpha(Phaser.Math.Linear(this.hint.alpha, showHint ? 0.8 : 0, 0.1))
+      .setFontSize(Math.round(15 * this.L.u)).setWordWrapWidth(this.L.jarW - 40 * this.L.u).setPosition(this.L.w / 2, this.L.jarY + this.L.jarH * 0.85);
     this.shownScore += (this.g.score - this.shownScore) * 0.25;
     if (Math.abs(this.g.score - this.shownScore) < 1) this.shownScore = this.g.score;
     const r = this.hudRight();
